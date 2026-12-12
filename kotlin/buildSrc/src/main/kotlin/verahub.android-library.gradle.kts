@@ -1,5 +1,6 @@
 // What every SDK library shares: the Android and Kotlin levels apps can build with, warnings as
-// errors, formatting, the tests' access to the repository's spec and fixtures, and its publication.
+// errors, formatting, the tests' access to the repository's spec and fixtures, and its publication
+// with sources and javadoc, as Maven Central requires.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
@@ -44,7 +45,10 @@ android {
     disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
   }
   publishing {
-    singleVariant("release") { withSourcesJar() }
+    singleVariant("release") {
+      withSourcesJar()
+      withJavadocJar()
+    }
   }
 }
 
@@ -79,10 +83,14 @@ publishing {
   publications {
     register<MavenPublication>("release") {
       artifactId = project.name
-      afterEvaluate { from(components["release"]) }
+      // The module's build file sets its description after this plugin applied; Maven Central
+      // refuses a POM without one.
+      afterEvaluate {
+        from(components["release"])
+        pom.description = project.description
+      }
       pom {
         name = project.name
-        description = project.description
         url = "https://github.com/vera-studios-hq/verahub-sdk"
         licenses {
           license {
@@ -97,11 +105,13 @@ publishing {
           developer {
             name = "Vera Studios GmbH"
             organization = "Vera Studios GmbH"
+            url = "https://github.com/vera-studios-hq/verahub-sdk"
           }
         }
         scm {
           url = "https://github.com/vera-studios-hq/verahub-sdk"
           connection = "scm:git:https://github.com/vera-studios-hq/verahub-sdk.git"
+          developerConnection = "scm:git:ssh://git@github.com/vera-studios-hq/verahub-sdk.git"
         }
       }
     }

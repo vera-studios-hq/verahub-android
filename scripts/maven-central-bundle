@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Signs the Kotlin SDK's artifacts of one version and zips them into the bundle Central Portal's
+# Publisher API takes. Reads the Maven repository that
+#   kotlin/gradlew -p kotlin publishAllPublicationsToLocalRepository
+# writes (kotlin/build/repository), which must hold exactly that version of both artifacts, each
+# with its POM, Gradle module metadata, sources, and javadoc, and their checksums.
+#
+#   scripts/maven-central-bundle <repository> <version> <bundle.zip>
+#
+# Signs with the only secret key in GNUPGHOME, unlocked by MAVEN_SIGNING_KEY_PASSWORD, and checks
+# every signature it made. Runs no build code: the bundle job holds the signing key.
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "usage: scripts/maven-central-bundle <repository> <version> <bundle.zip>" >&2
+  exit 2
+fi
+repository="$1"
+version="$2"
+bundle="$(realpath -m "$3")"
+artifacts=(verahub-android verahub-android-preview)
+group_path=io/verahub
+: "${MAVEN_SIGNING_KEY_PASSWORD?MAVEN_SIGNING_KEY_PASSWORD is not set}"
+if [[ "$(gpg --batch --list-secret-keys --with-colons 2>/dev/null | grep -c '^sec:')" -ne 1 ]]; then
+  echo "GNUPGHOME must hold exactly one secret key, the signing key" >&2
+  exit 1
+fi
+
+# What the bundle holds, by its path in the repository: every artifact file and its MD5 and SHA-1,
+# which Central requires; SHA-256 and SHA-512 come along.
+expected=()
+for artifact in "${artifacts[@]}"; do
+  for suffix in .aar .pom .module -sources.jar -javadoc.jar; do
+    for checksum in "" .md5 .sha1 .sha256 .sha512; do
+      expected+=("$group_path/$artifact/$version/$artifact-$version$suffix$checksum")
+    done
+  done
+done
+# Gradle writes maven-metadata.xml beside each artifact's versions; Central builds its own.
+actual="$(cd "$repository" && find . -type f ! -path '*/maven-metadata.xml*' | sed 's#^\./##' | sort)"
+if [[ "$actual" != "$(printf '%s\n' "${expected[@]}" | sort)" ]]; then
+  echo "$repository does not hold exactly version $version of ${artifacts[*]}:" >&2
+  diff <(printf '%s\n' "${expected[@]}" | sort) <(printf '%s\n' "$actual") | grep "^[<>]" | head -20 >&2 || true
+  exit 1
+fi
+
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
+for file in "${expected[@]}"; do
+  mkdir -p "$staging/$(dirname "$file")"
+  cp "$repository/$file" "$staging/$file"
+  # Checksums must match the file they name.
+  case "$file" in
+  *.md5) sum=md5sum ;;
+  *.sha1) sum=sha1sum ;;
+  *.sha256) sum=sha256sum ;;
+  *.sha512) sum=sha512sum ;;
+  *) sum="" ;;
+  esac
+  if [[ -n "$sum" ]]; then
+    if [[ "$($sum <"$repository/${file%.*}" | cut -d' ' -f1)" != "$(tr -d '[:space:]' <"$repository/$file")" ]]; then
+      echo "$file does not match ${file%.*}" >&2
+      exit 1
+    fi
+  fi
+done
+
+for file in "${expected[@]}"; do
+  case "$file" in *.md5 | *.sha1 | *.sha256 | *.sha512) continue ;; esac
+  gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 \
+    --armor --detach-sign --output "$staging/$file.asc" "$staging/$file" \
+    3<<<"$MAVEN_SIGNING_KEY_PASSWORD"
+  gpg --batch --quiet --verify "$staging/$file.asc" "$staging/$file" 2>/dev/null || {
+    echo "The signature of $file does not verify" >&2
+    exit 1
+  }
+done
+
+rm -f "$bundle"
+(cd "$staging" && zip -q -X -r "$bundle" io)
+echo "Bundled version $version of ${artifacts[*]}, signed, into $bundle"

@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Uploads a bundle from scripts/maven-central-bundle to Central Portal, which publishes it to
+# Maven Central once it passes validation, and waits for that. A published version can never be
+# changed or deleted, so a version Maven Central has already is refused, unless every file there
+# is the one in <repository>, the build the bundle was made from: then the run that uploaded it
+# ended before it saw it published, and this one succeeds without uploading, so the release can
+# go on to its tag.
+#
+#   scripts/maven-central-publish <repository> <bundle.zip> <version>
+#
+# MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD are a Central Portal user token.
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "usage: scripts/maven-central-publish <repository> <bundle.zip> <version>" >&2
+  exit 2
+fi
+repository="$1"
+bundle="$2"
+version="$3"
+artifacts=(verahub-android verahub-android-preview)
+group_path=io/verahub
+api="${MAVEN_CENTRAL_URL:-https://central.sonatype.com}/api/v1/publisher"
+maven_central="${MAVEN_CENTRAL_REPOSITORY_URL:-https://repo1.maven.org/maven2}"
+: "${MAVEN_CENTRAL_USERNAME?MAVEN_CENTRAL_USERNAME is not set}"
+: "${MAVEN_CENTRAL_PASSWORD?MAVEN_CENTRAL_PASSWORD is not set}"
+# What a run that ends red after the upload tells the operator. Re-running all jobs would build
+# again, and a new build need not be byte for byte the one Central has.
+rerun="once Central Portal shows the deployment published, finish this run with \"Re-run failed jobs\" (never \"Re-run all jobs\")"
+
+token="$(printf '%s:%s' "$MAVEN_CENTRAL_USERNAME" "$MAVEN_CENTRAL_PASSWORD" | base64 -w0)"
+# GitHub masks the secrets but not what is made of them.
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::add-mask::$token"; fi
+# The token goes to curl through its config on stdin, never on its command line. Only reads are
+# retried: a repeated upload would be a second deployment of the version. A retried read fails
+# with --fail: with --fail-with-body curl would print the body of a failed attempt before the
+# retry's, and jq could not parse both. The upload fails with --fail-with-body, to show Central's
+# reason.
+central() {
+  curl --silent --show-error --connect-timeout 30 --config - "$@" \
+    <<<"header = \"Authorization: Bearer $token\""
+}
+
+published=()
+for artifact in "${artifacts[@]}"; do
+  response="$(central --fail --retry 3 --max-time 120 \
+    "$api/published?namespace=io.verahub&name=$artifact&version=$version")"
+  answer="$(jq -r .published <<<"$response")"
+  case "$answer" in
+  true | false) published+=("$answer") ;;
+  *)
+    echo "::error::Cannot check whether io.verahub:$artifact:$version is published ($answer)"
+    exit 1
+    ;;
+  esac
+done
+
+case "${published[*]}" in
+"false false") ;;
+"true true")
+  # Maven Central's own SHA-1 of each file, read without the token, against the file built here.
+  for artifact in "${artifacts[@]}"; do
+    for suffix in .aar .pom .module -sources.jar -javadoc.jar; do
+      file="$group_path/$artifact/$version/$artifact-$version$suffix"
+      if ! remote="$(curl --silent --show-error --fail --retry 3 --connect-timeout 30 --max-time 120 \
+        "$maven_central/$file.sha1")"; then
+        echo "::error::Version $version is published but $file is not on Maven Central yet; finish this run with \"Re-run failed jobs\" later"
+        exit 1
+      fi
+      read -r remote _ <<<"$remote"
+      if [[ "$remote" != "$(sha1sum <"$repository/$file" | cut -d' ' -f1)" ]]; then
+        echo "::error::Version $version is on Maven Central already, from another build: $file differs"
+        exit 1
+      fi
+    done
+  done
+  echo "Version $version is on Maven Central already, with exactly the files of this build"
+  exit 0
+  ;;
+*)
+  echo "::error::Only part of version $version is on Maven Central (${artifacts[*]}: ${published[*]}); if a deployment of it is still publishing, finish this run with \"Re-run failed jobs\" later"
+  exit 1
+  ;;
+esac
+
+# AUTOMATIC: Central Portal publishes the deployment once it is valid, with no step in its UI.
+if ! deployment="$(central --fail-with-body --max-time 900 --request POST --form "bundle=@$bundle" \
+  "$api/upload?name=verahub-android-$version&publishingType=AUTOMATIC")" ||
+  [[ ! "$deployment" =~ ^[0-9a-f-]{36}$ ]]; then
+  echo "::error::Central Portal did not accept the bundle: $deployment. If Central Portal shows a deployment of $version anyway, $rerun"
+  exit 1
+fi
+echo "Central Portal deployment $deployment"
+
+# Validation takes minutes, publishing up to half an hour or more. Once publishing has begun,
+# Central finishes it on its own, so a deployment still publishing after an hour counts as
+# published. The deployment publishes whether or not this script sees it, so a failed read is
+# waited out: only 30 in a row, about 5 minutes, end the run.
+state=""
+failed_reads=0
+SECONDS=0
+while ((SECONDS < 3600)); do
+  if ! status="$(central --fail --retry 3 --max-time 120 --request POST "$api/status?id=$deployment")" ||
+    ! next="$(jq -r .deploymentState <<<"$status")"; then
+    failed_reads=$((failed_reads + 1))
+    if ((failed_reads >= 30)); then
+      echo "::error::Cannot read the status of Central Portal's deployment $deployment; it may still publish: $rerun"
+      exit 1
+    fi
+    echo "$(date -u +%H:%M:%S) status read failed ($failed_reads in a row)"
+    sleep 10
+    continue
+  fi
+  failed_reads=0
+  if [[ "$next" != "$state" ]]; then
+    echo "$(date -u +%H:%M:%S) $next"
+    state="$next"
+  fi
+  case "$state" in
+  PUBLISHED)
+    exit 0
+    ;;
+  FAILED)
+    echo "::error::Central Portal refused version $version:"
+    jq '.errors' <<<"$status"
+    exit 1
+    ;;
+  esac
+  sleep 10
+done
+if [[ "$state" == PUBLISHING ]]; then
+  echo "::warning::Version $version is still being published to Maven Central; it appears there once done"
+  exit 0
+fi
+echo "::error::Central Portal's deployment $deployment is at ${state:-an unknown state} after an hour, not published; it may still publish: $rerun"
+exit 1

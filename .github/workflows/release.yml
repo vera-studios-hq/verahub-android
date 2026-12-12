@@ -1,7 +1,8 @@
 name: Release
 
-# Tags a Swift SDK release and publishes it as a GitHub release, whose notes link the publisher
-# spec the release was built against, at the release's tag. Swift Package Manager reads the tag.
+# Tags a Swift SDK release and publishes it as a GitHub release, whose notes are the CHANGELOG.md
+# section headed by the version and link the publisher spec the release was built against, at the
+# release's tag. Swift Package Manager reads the tag. The Android release is android-release.yml.
 #
 # The job runs in the `release` environment: an operator approves each run, and the environment
 # accepts `main` only, whatever this file says on another ref. Tag rulesets refuse every tag
@@ -38,56 +39,13 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not a version"; exit 1; }
           grep -q "public static let sdkVersion = \"$VERSION\"" Sources/VeraHub/VeraHubClient.swift ||
             { echo "::error::VeraHubClient.sdkVersion is not $VERSION"; exit 1; }
-          notes="$(awk -v v="## $VERSION" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md)"
-          [[ -n "${notes//[[:space:]]/}" ]] || { echo "::error::CHANGELOG.md has no entry for $VERSION"; exit 1; }
-          # A release's body keeps line breaks, so the changelog's wrapped lines are joined: each
-          # paragraph and list item becomes one line. Fenced code blocks stay as they are.
-          notes="$(awk '
-            function flush() { if (buf != "") print buf; buf = "" }
-            /^ *```/ { flush(); print; fence = !fence; next }
-            fence { print; next }
-            /^[[:space:]]*$/ { flush(); print; next }
-            /^ *([-*+]|[0-9]+\.) |^ *(#|>|\|)/ { flush(); buf = $0; next }
-            { sub(/^ +/, ""); buf = (buf == "" ? $0 : buf " " $0) }
-            END { flush() }' <<<"$notes")"
-          # The spec as it stands at the release's tag, in this public repository. spec/source.json's
-          # commit is VeraHub's, which publishers cannot open, so the notes do not name it.
-          spec="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/refs/tags/$VERSION/spec/publisher.json"
-          {
-            echo "$notes"
-            echo
-            echo "Built against the publisher API specification in [\`spec/publisher.json\`]($spec)."
-          } >notes.md
-          # Publishers cannot open VeraHub's repository: the notes never refer to it.
-          ! grep -qiE 'vera-studios-hq/verahub([^-]|$)' notes.md ||
-            { echo "::error::The notes for $VERSION refer to VeraHub's repository, which publishers cannot open"; exit 1; }
+          scripts/release-notes "$VERSION" >notes.md
           cat notes.md
-      - name: Check that this is main and the tag is new
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF" == "refs/heads/main" ]] ||
-            { echo "::error::Releases are made from main, not $GITHUB_REF"; exit 1; }
-          status=0
-          git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null || status=$?
-          case "$status" in
-            2) ;;
-            0) echo "::error::The tag $VERSION already exists"; exit 1 ;;
-            *) echo "::error::Cannot check whether the tag $VERSION exists"; exit 1 ;;
-          esac
-      - name: Check that CI passed on this commit
+      - name: Check that this is main, the tag is new, and CI passed on this commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # CI's run from the push to main, which includes its `required` job, as `main` requires.
-          # Scheduled and manual runs skip the build jobs, so they never count; a rerun updates
-          # this run's conclusion.
-          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" \
-            --jq '.workflow_runs | first | if . == null then "none" else "\(.status) \(.conclusion // "-")" end')"
-          [[ "$state" == "completed success" ]] ||
-            { echo "::error::CI has not passed on $GITHUB_SHA ($state)"; exit 1; }
+          VERSION: ${{ inputs.version }}
+        run: scripts/release-check "$VERSION"
       # A draft creates no tag, so a run that fails before the tag leaves only a draft to delete.
       - name: Draft the release
         env:

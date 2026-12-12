@@ -131,12 +131,18 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
   is new, and that CI passed on the commit, tags it, and publishes the release with notes linking
   the spec at the tag.
 - The Kotlin SDK's version is `verahub.version` in `kotlin/gradle.properties`, which the artifacts
-  carry, and `VeraHubClient.SDK_VERSION`, which it names to VeraHub; a test keeps them equal. Its
-  release to Maven Central is not set up yet: until then the artifacts are built into a local
-  Maven repository (README).
-- The version's section of `CHANGELOG.md` becomes its release notes, with wrapped lines joined. It
-  is written for publishers and never refers to VeraHub's repository (an issue, a pull request, a
-  commit); the Release workflow refuses notes that do. Code in it is fenced.
+  carry, and `VeraHubClient.SDK_VERSION`, which it names to VeraHub; a test keeps them equal.
+- An Android release: set both, add the section `## android-<version>` to `CHANGELOG.md`, merge,
+  then run the Android release workflow on `main` with the version. It checks the version, the
+  notes, that the tag is new, and that CI passed on the commit; builds both artifacts with sources
+  and javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a
+  version that is there already from another build; then tags `android-<version>` and publishes
+  the release. A version on Maven Central can never be changed or deleted, so a broken one is
+  followed by the next patch version.
+- A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`,
+  `## android-0.2.0`), with wrapped lines joined (`scripts/release-notes <tag>`). They are written
+  for publishers and never refer to VeraHub's repository (an issue, a pull request, a commit); the
+  release workflows refuse notes that do. Code in them is fenced.
 
 ## What the repository enforces
 
@@ -144,18 +150,29 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
   needs every other job); no one pushes to it directly, force-pushes, or deletes it. That a
   change was reviewed is a convention (agent reviews, `AGENTS.md`), not enforced: a pull request
   needs no approval.
-- The Release workflow's job runs in the `release` environment. Each run waits for the
-  operator's approval, and the environment accepts runs on `main` only, so a branch with its own
-  copy of the workflow cannot release. It releases only a commit whose CI run from its push to
-  `main` passed.
+- Two environments hold the release secrets, each waiting for the operator's approval of every
+  job that uses it, with no administrator bypass, and accepting runs on `main` only, so a branch
+  with its own copy of a workflow cannot release:
+  - `release`: the release app's `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY`
+    secret. The jobs that tag run in it (the Release workflow's, and the Android release's
+    `release`).
+  - `maven-central`: the Central Portal user token (`MAVEN_CENTRAL_USERNAME`,
+    `MAVEN_CENTRAL_PASSWORD`) and the signing key (`MAVEN_SIGNING_KEY`,
+    `MAVEN_SIGNING_KEY_PASSWORD`). Only the Android release's `publish` runs in it.
+  Both workflows release only a commit whose CI run from its push to `main` passed. An Android
+  release waits for approval twice: before it publishes to Maven Central, and before it tags.
 - Tags: only the GitHub App `verahub-sdk-release` (installed on this repository only, with
-  contents write) may create one. The Release workflow gets its token from the environment's
-  `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret, just before it tags. No
-  one may move or delete a tag. Releases are immutable: a published release's tag and assets
-  never change, and a version once released is never released again, also after deleting it.
+  contents write) may create one; it gets its token just before it tags. No one may move or
+  delete a tag. Releases are immutable: a published release's tag and assets never change, and a
+  version once released is never released again, also after deleting it.
 - A run drafts the release, tags, then publishes the draft. A run that failed before the tag
   leaves a draft to delete; one that failed after it leaves a tag that stays and a draft the
-  operator publishes (`gh release edit <version> --draft=false --verify-tag`).
+  operator publishes (`gh release edit <tag> --draft=false --verify-tag`, with `--latest=false`
+  for an `android-*` tag: "Latest" stays the Swift package). An Android release whose upload
+  Central Portal accepted but that failed later is finished with "Re-run failed jobs" once Central
+  shows the version published: `publish` finds exactly that build's files on Maven Central and
+  succeeds without uploading, then `release` tags. Never "Re-run all jobs" then: it builds again,
+  and a new build need not match the published bytes, which `publish` then refuses.
 - Not enforced:
   - Agents work with the operator's GitHub account, which is the release reviewer and an
     administrator, so nothing technical stops an agent from approving a release run: agents
@@ -163,4 +180,6 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
   - Administrators can change these settings; a change is shown to the operator before it is
     made.
 - Every secret of an environment reaches every job in it. A job that runs build code (Gradle,
-  npm) never uses `release`, so the app key cannot leak through a build dependency.
+  npm) never runs in an environment: the Android release builds in a job without secrets, and
+  `publish` only signs and uploads what that build produced, with this repository's scripts. So
+  neither the app key nor the signing key and token can leak through a build dependency.

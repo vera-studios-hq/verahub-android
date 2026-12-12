@@ -255,26 +255,19 @@ nothing to disk.
 
 ### Add the dependency
 
-The artifacts `io.verahub:verahub-android` and `io.verahub:verahub-android-preview` are not on
-Maven Central yet. Until they are, build them from a commit of this repository into your local
-Maven repository, with a JDK 17 or later and the Android SDK:
-
-```sh
-kotlin/gradlew -p kotlin publishToMavenLocal
-```
-
-and add them to your app:
+The artifacts `io.verahub:verahub-android` and `io.verahub:verahub-android-preview` are on Maven
+Central, signed, with sources. A new Android project already has `mavenCentral()` among its
+repositories; add the SDK to your app:
 
 ```kotlin
-// settings.gradle.kts
-dependencyResolutionManagement { repositories { mavenLocal(); google(); mavenCentral() } }
-
 // app/build.gradle.kts
 dependencies {
   implementation("io.verahub:verahub-android:0.2.0")
   debugImplementation("io.verahub:verahub-android-preview:0.2.0")
 }
 ```
+
+Version 0.1.0 was never published for Android: the first on Maven Central is 0.2.0.
 
 `verahub-android-preview` is sample data for building screens without a backend; keep it out of
 the app you release. The SDK's types are in the package `io.verahub.sdk`, the preview's in

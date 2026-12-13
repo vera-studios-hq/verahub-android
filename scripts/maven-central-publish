@@ -6,13 +6,20 @@
 # ended before it saw it published, and this one succeeds without uploading, so the release can
 # go on to its tag.
 #
-#   scripts/maven-central-publish <repository> <bundle.zip> <version>
+#   scripts/maven-central-publish [--dry-run] <repository> <bundle.zip> <version>
 #
-# MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD are a Central Portal user token.
+# MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD are a Central Portal user token. With
+# --dry-run, it only asks Central Portal, with the token, whether the version is published, which
+# proves the token, and stops before it compares or uploads anything.
 set -euo pipefail
 
+dry_run=false
+if [[ "${1:-}" == "--dry-run" ]]; then
+  dry_run=true
+  shift
+fi
 if [[ $# -ne 3 ]]; then
-  echo "usage: scripts/maven-central-publish <repository> <bundle.zip> <version>" >&2
+  echo "usage: scripts/maven-central-publish [--dry-run] <repository> <bundle.zip> <version>" >&2
   exit 2
 fi
 repository="$1"
@@ -54,6 +61,19 @@ for artifact in "${artifacts[@]}"; do
     ;;
   esac
 done
+
+if $dry_run; then
+  case "${published[*]}" in
+  "false false") echo "Dry run: Central Portal took the token; version $version is not published, so a real run uploads it" ;;
+  "true true") echo "::warning::Dry run: version $version is on Maven Central already; a real run succeeds only if its files are exactly this build's" ;;
+  *)
+    echo "::error::Dry run: only part of version $version is on Maven Central (${artifacts[*]}: ${published[*]}); a real run refuses it"
+    exit 1
+    ;;
+  esac
+  echo "Dry run: nothing uploaded"
+  exit 0
+fi
 
 case "${published[*]}" in
 "false false") ;;

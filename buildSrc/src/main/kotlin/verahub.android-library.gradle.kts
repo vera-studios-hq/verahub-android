@@ -29,7 +29,7 @@ android {
   }
   testOptions {
     unitTests.all {
-      it.systemProperty("verahub.root", rootDir.parentFile.absolutePath)
+      it.systemProperty("verahub.root", rootDir.absolutePath)
       it.systemProperty("verahub.version", version.toString())
       it.environment("VERAHUB_API_URL", System.getenv("VERAHUB_API_URL") ?: "")
       it.environment("VERAHUB_API_KEY", System.getenv("VERAHUB_API_KEY") ?: "")
@@ -91,11 +91,11 @@ publishing {
       }
       pom {
         name = project.name
-        url = "https://github.com/vera-studios-hq/verahub-sdk"
+        url = "https://github.com/vera-studios-hq/verahub-android"
         licenses {
           license {
             name = "MIT"
-            url = "https://github.com/vera-studios-hq/verahub-sdk/blob/main/LICENSE"
+            url = "https://github.com/vera-studios-hq/verahub-android/blob/main/LICENSE"
           }
         }
         organization {
@@ -105,13 +105,13 @@ publishing {
           developer {
             name = "Vera Studios GmbH"
             organization = "Vera Studios GmbH"
-            url = "https://github.com/vera-studios-hq/verahub-sdk"
+            url = "https://github.com/vera-studios-hq/verahub-android"
           }
         }
         scm {
-          url = "https://github.com/vera-studios-hq/verahub-sdk"
-          connection = "scm:git:https://github.com/vera-studios-hq/verahub-sdk.git"
-          developerConnection = "scm:git:ssh://git@github.com/vera-studios-hq/verahub-sdk.git"
+          url = "https://github.com/vera-studios-hq/verahub-android"
+          connection = "scm:git:https://github.com/vera-studios-hq/verahub-android.git"
+          developerConnection = "scm:git:ssh://git@github.com/vera-studios-hq/verahub-android.git"
         }
       }
     }

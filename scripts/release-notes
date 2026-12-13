@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the notes of the release tagged <tag>: the section of CHANGELOG.md headed by the tag
-# (`## 0.2.0` for Swift, `## android-0.2.0` for Android), then a link to the publisher spec at
-# the tag. Fails when the section is missing or empty, or refers to VeraHub's repository.
+# (`## 0.2.0`), then a link to the publisher spec at the tag. Fails when the section is missing or
+# empty, or refers to VeraHub's repository.
 #
 #   scripts/release-notes <tag>
 #
@@ -16,7 +16,7 @@ fi
 tag="$1"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 server="${GITHUB_SERVER_URL:-https://github.com}"
-repository="${GITHUB_REPOSITORY:-vera-studios-hq/verahub-sdk}"
+repository="${GITHUB_REPOSITORY:-vera-studios-hq/verahub-android}"
 
 notes="$(awk -v heading="## $tag" '$0 == heading {on=1; next} /^## / {on=0} on' "$root/CHANGELOG.md")"
 if [[ -z "${notes//[[:space:]]/}" ]]; then

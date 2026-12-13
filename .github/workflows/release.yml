@@ -1,65 +1,176 @@
 name: Release
+run-name: ${{ inputs.dry-run && 'Dry run' || 'Release' }} ${{ inputs.version }}
 
-# Tags a Swift SDK release and publishes it as a GitHub release, whose notes are the CHANGELOG.md
-# section headed by the version and link the publisher spec the release was built against, at the
-# release's tag. Swift Package Manager reads the tag. The Android release is android-release.yml.
+# Publishes the SDK's artifacts, io.verahub:verahub-android and io.verahub:verahub-android-preview,
+# signed and with sources and javadoc, to Maven Central, then tags the commit with the version and
+# publishes a GitHub release whose notes are the CHANGELOG.md section "## <version>", linking the
+# publisher spec at the tag. A version on Maven Central can never be changed or deleted.
 #
-# The job runs in the `release` environment: an operator approves each run, and the environment
-# accepts `main` only, whatever this file says on another ref. Tag rulesets refuse every tag
-# push except by the release app, whose private key only this environment holds, and refuse
-# every move or deletion of a tag; releases are immutable.
+# A dry run, the default, does all of it but what cannot be undone: it builds, signs with the
+# release key, and bundles the artifacts, asks Central Portal with the token whether the version is
+# published, writes the notes, and gets the release app's token, but uploads, drafts, and tags
+# nothing, and takes an existing tag as a warning. It waits for the same approvals, and proves that
+# the secrets of both environments work; not that the tag rulesets let the app tag. A real release
+# is a run with the box unchecked, named "Release <version>" in the run list and the approvals.
+#
+# Only the build runs build code (Gradle and its plugins), and it holds no secret. Two jobs hold
+# secrets, each in its own environment, and run only this repository's scripts and gh: `publish`
+# signs and uploads what the build produced (`maven-central`: the signing key and the Central
+# Portal token), `release` tags (`release`: the release app's key, the only actor the tag
+# rulesets let create a tag). Each environment waits for the operator's approval and accepts
+# runs on `main` only, so a run waits twice: before publishing, and before tagging.
+#
+# A run that failed before `publish` left nothing. One whose upload Central Portal accepted is
+# finished with "Re-run failed jobs" once Central shows the version published: `publish` finds
+# exactly this build's files on Maven Central and succeeds without uploading, and `release` tags.
+# Never "Re-run all jobs" then: it builds again, and Maven Central refuses other bytes.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The Swift SDK version, such as 0.1.0; it must match VeraHubClient.sdkVersion and have a CHANGELOG.md entry"
+        description: "The SDK version, such as 0.2.0; it must match verahub.version in gradle.properties and have a CHANGELOG.md section"
         required: true
+      dry-run:
+        description: "Dry run: check, build, sign, and test the secrets, but publish, draft, and tag nothing (uncheck to release)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  check:
     runs-on: ubuntu-24.04
-    environment: release
+    timeout-minutes: 10
     permissions:
-      # Drafting and publishing the release; reading CI's run of the commit.
-      contents: write
+      contents: read
+      # Reading CI's run of the commit.
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the version and write the notes
+      - name: Check the version and the notes
         env:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not a version"; exit 1; }
-          grep -q "public static let sdkVersion = \"$VERSION\"" Sources/VeraHub/VeraHubClient.swift ||
-            { echo "::error::VeraHubClient.sdkVersion is not $VERSION"; exit 1; }
-          scripts/release-notes "$VERSION" >notes.md
-          cat notes.md
+          # VeraHubClient.SDK_VERSION equals it; a test of the SDK keeps them equal.
+          grep -qx "verahub.version=$VERSION" gradle.properties ||
+            { echo "::error::verahub.version in gradle.properties is not $VERSION"; exit 1; }
+          scripts/release-notes "$VERSION"
       - name: Check that this is main, the tag is new, and CI passed on this commit
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
         run: scripts/release-check "$VERSION"
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      # No cache: what is published is built from the commit and the repositories alone.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - run: ./gradlew publishAllPublicationsToLocalRepository
+      - run: scripts/check-kotlin-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repository
+          path: build/repository
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repository
+          path: ${{ runner.temp }}/repository
+      - name: Sign and bundle the artifacts
+        env:
+          VERSION: ${{ inputs.version }}
+          MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          MAVEN_SIGNING_KEY_PASSWORD: ${{ secrets.MAVEN_SIGNING_KEY_PASSWORD }}
+          # The release key, as infra/README.md and the keyservers name it; not a secret.
+          MAVEN_SIGNING_KEY_FINGERPRINT: 48ACED37951FEDCC0983EB361351B866E0F9E237
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          # The agent holds the unlocked key: stop it and remove the key however the step ends.
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --import \
+            3<<<"$MAVEN_SIGNING_KEY_PASSWORD" <<<"$MAVEN_SIGNING_KEY"
+          scripts/maven-central-bundle "$RUNNER_TEMP/repository" "$VERSION" "$RUNNER_TEMP/bundle.zip"
+      - name: Publish to Maven Central
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Anything but an explicit false is a dry run.
+          flags=(--dry-run)
+          if [[ "$DRY_RUN" == false ]]; then flags=(); fi
+          scripts/maven-central-publish "${flags[@]}" "$RUNNER_TEMP/repository" "$RUNNER_TEMP/bundle.zip" "$VERSION"
+
+  release:
+    needs: [check, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      # Drafting and publishing the release.
+      contents: write
+    steps:
+      # The notes come from the commit, not from an artifact the build job could replace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write the notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/release-notes "$VERSION" >notes.md
       # A draft creates no tag, so a run that fails before the tag leaves only a draft to delete.
       - name: Draft the release
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
           # A draft of this version that a failed run left is replaced; no tag exists yet.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id" |
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" |
             while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
-          gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
-      # The release app is the only actor the tag rulesets let create a tag. Its token is limited
-      # to this repository's contents, lasts an hour, and is used by the next step only.
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file notes.md
+      # The release app's token is limited to this repository's contents, lasts an hour, and is
+      # used by one step only.
       - name: Get the release app's token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -67,14 +178,18 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
+      # In a dry run, getting the token above proved the key and the app's installation on this
+      # repository; whether the tag rulesets let the app tag shows only in a real run.
       - name: Tag as the release app
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          VERSION: ${{ inputs.version }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" --jq .ref
+          TAG: ${{ inputs.version }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --jq .ref
       - name: Publish the release
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.version }}
         # --verify-tag: publishing only names the tag made above and never creates one.
-        run: gh release edit "$VERSION" --draft=false --verify-tag
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --verify-tag

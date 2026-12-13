@@ -2,12 +2,12 @@
 # Fails when a published Kotlin artifact depends on anything but the Kotlin standard library,
 # kotlinx.coroutines, kotlinx.serialization, and the SDK's own artifacts: what apps pull in with
 # the SDK. Reads the Gradle module metadata and the POMs that
-#   kotlin/gradlew -p kotlin publishAllPublicationsToLocalRepository
-# writes to kotlin/build/repository.
+#   ./gradlew publishAllPublicationsToLocalRepository
+# writes to build/repository.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-repository="$root/kotlin/build/repository"
+repository="$root/build/repository"
 allowed='^(org\.jetbrains\.kotlin:kotlin-stdlib|org\.jetbrains\.kotlinx:kotlinx-coroutines-core|org\.jetbrains\.kotlinx:kotlinx-serialization-json|io\.verahub:verahub-android)$'
 
 shopt -s nullglob globstar

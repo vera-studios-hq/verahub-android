@@ -30,46 +30,8 @@ jobs:
       - run: scripts/fixtures --check
       - run: shellcheck scripts/*
 
-  linux:
-    name: Swift ${{ matrix.swift }} on Linux
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The oldest toolchain the package supports, and the newest.
-          - swift: "6.0"
-            image: docker.io/library/swift:6.0-noble@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4
-          - swift: "6.4"
-            image: docker.io/library/swift:6.4.2-noble@sha256:bca121f6eb59fd80340d1296887b2698ed8f3eb9eca7d80c181f8af769dc7ee0
-    container: ${{ matrix.image }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: matrix.swift == '6.4'
-        run: swift format lint --strict --recursive Package.swift Sources Tests
-      - run: swift build --build-tests -Xswiftc -warnings-as-errors
-      - run: swift test --skip-build
-
-  apple:
-    name: iOS and macOS
-    if: github.event_name != 'schedule'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: xcodebuild -version
-      - name: Build for iOS 15 and later
-        run: |
-          for destination in "generic/platform=iOS" "generic/platform=iOS Simulator"; do
-            xcodebuild build -scheme VeraHub-Package -destination "$destination" \
-              SWIFT_TREAT_WARNINGS_AS_ERRORS=YES -quiet
-          done
-      - run: swift test
-      - name: Swift Package Manager ignores the other SDKs' tags
-        run: scripts/check-prefixed-tags
-
-  kotlin:
-    name: Kotlin on Android
+  build:
+    name: Build and test
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
@@ -80,20 +42,19 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       # Formatting, lint with warnings as errors, a build without warnings, and the tests.
-      - run: kotlin/gradlew -p kotlin check publishAllPublicationsToLocalRepository
+      - run: ./gradlew check publishAllPublicationsToLocalRepository
       - run: scripts/check-kotlin-dependencies
       - name: An app on the oldest supported Kotlin builds with the SDK
         run: |
-          kotlin/gradlew -p kotlin publishToMavenLocal
-          kotlin/host-check/gradlew -p kotlin/host-check :app:assembleDebug
+          ./gradlew publishToMavenLocal
+          host-check/gradlew -p host-check :app:assembleDebug
 
   deployment:
-    name: Swift against ${{ matrix.name }}
+    name: Against ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    container: docker.io/library/swift:6.4.2-noble@sha256:bca121f6eb59fd80340d1296887b2698ed8f3eb9eca7d80c181f8af769dc7ee0
     strategy:
       fail-fast: false
-      matrix: &deployments
+      matrix:
         include:
           # The development deployment's seeded test app has a key that is public on purpose.
           - name: development
@@ -102,30 +63,6 @@ jobs:
           - name: sandbox
             url: https://publisher-api.sandbox.verahub.io
             secret: VERAHUB_SANDBOX_API_KEY
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test against the deployment
-        env:
-          VERAHUB_API_URL: ${{ matrix.url }}
-          VERAHUB_API_KEY: ${{ matrix.key || secrets[matrix.secret] }}
-        run: |
-          if [ -z "$VERAHUB_API_KEY" ]; then
-            # Pull requests from forks get no secrets; everywhere else a missing key is an error.
-            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-              echo "::notice::No API key for ${{ matrix.name }}; its tests are skipped."
-              exit 0
-            fi
-            echo "::error::No API key for ${{ matrix.name }}."
-            exit 1
-          fi
-          swift test --filter VeraHubIntegrationTests
-
-  kotlin-deployment:
-    name: Kotlin against ${{ matrix.name }}
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix: *deployments
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -147,12 +84,12 @@ jobs:
             echo "::error::No API key for ${{ matrix.name }}."
             exit 1
           fi
-          kotlin/gradlew -p kotlin :verahub-android:testDebugUnitTest --tests 'io.verahub.sdk.DeploymentTest'
+          ./gradlew :verahub-android:testDebugUnitTest --tests 'io.verahub.sdk.DeploymentTest'
 
   required:
     name: required
     if: always()
-    needs: [repository, linux, apple, kotlin, deployment, kotlin-deployment]
+    needs: [repository, build, deployment]
     runs-on: ubuntu-24.04
     permissions: {}
     steps:

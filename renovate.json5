@@ -1,0 +1,62 @@
+// Dependency updates for the Android SDK. Updates wait three days and arrive in one weekly batch;
+// Renovate merges what CI fully covers. What the SDK declares to apps, and the app on the oldest
+// versions the README names, stay where they are on purpose (the rules at the end).
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // best-practices = recommended + digest pinning for images and actions + config migration +
+  // abandonment flags + a 3-day age for npm.
+  extends: ["config:best-practices"],
+  timezone: "Europe/Berlin",
+  schedule: ["* 0-5 * * 1"],
+  // The weekly window already batches; an hourly limit would spread one batch over several weeks.
+  prHourlyLimit: 0,
+  minimumReleaseAge: "3 days",
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: { labels: ["security"] },
+  // main requires a pull request whose `required` check passed. Renovate merges its own, one per
+  // run and only when the branch is up to date with main and `required` is green.
+  automergeType: "pr",
+  automergeStrategy: "squash",
+  platformAutomerge: false,
+  packageRules: [
+    // Later rules win: general policy first, exceptions after it.
+    {
+      description: "Automerge: digests, actions, and the tests' libraries below a major. CI is their test.",
+      matchUpdateTypes: ["digest", "pin", "pinDigest"],
+      automerge: true,
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch"],
+      automerge: true,
+    },
+    {
+      matchPackageNames: ["junit:junit", "org.jetbrains.kotlinx:kotlinx-coroutines-test"],
+      matchUpdateTypes: ["minor", "patch"],
+      automerge: true,
+    },
+    {
+      description: "The build's toolchain shapes the published artifacts: the Android Gradle plugin, Kotlin (compiler, plugin, and kotlin-test), ktfmt, and Gradle. Merged by hand once CI is green; Kotlin moves as one.",
+      matchPackageNames: ["com.android.tools.build:gradle", "/^org\\.jetbrains\\.kotlin:/", "com.ncorti.ktfmt.gradle:plugin"],
+      automerge: false,
+    },
+    {
+      matchPackageNames: ["/^org\\.jetbrains\\.kotlin:/"],
+      groupName: "kotlin",
+    },
+    {
+      matchManagers: ["gradle-wrapper"],
+      automerge: false,
+    },
+    {
+      description: "What the SDK declares to apps stays at the lowest versions it builds with, so an app's newer ones win (AGENTS.md); it moves by hand, with the README and scripts/check-kotlin-dependencies in mind.",
+      matchPackageNames: ["org.jetbrains.kotlinx:kotlinx-coroutines-core", "org.jetbrains.kotlinx:kotlinx-serialization-json"],
+      enabled: false,
+    },
+    {
+      description: "host-check is an app on the oldest Kotlin, Android Gradle plugin, and Gradle the README names: raised by hand, there and in the README together.",
+      matchFileNames: ["host-check/**"],
+      enabled: false,
+    },
+  ],
+}

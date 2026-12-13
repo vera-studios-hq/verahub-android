@@ -1,14 +1,17 @@
 name: Release
+run-name: ${{ inputs.dry-run && 'Dry run' || 'Release' }} ${{ inputs.version }}
 
 # Publishes the SDK's artifacts, io.verahub:verahub-android and io.verahub:verahub-android-preview,
 # signed and with sources and javadoc, to Maven Central, then tags the commit with the version and
 # publishes a GitHub release whose notes are the CHANGELOG.md section "## <version>", linking the
 # publisher spec at the tag. A version on Maven Central can never be changed or deleted.
 #
-# A dry run does all of it but what cannot be undone: it builds, signs, and bundles the artifacts,
-# asks Central Portal with the token whether the version is published, writes the notes, and gets
-# the release app's token, but uploads, drafts, and tags nothing. It waits for the same approvals,
-# and proves that the secrets of both environments work.
+# A dry run, the default, does all of it but what cannot be undone: it builds, signs with the
+# release key, and bundles the artifacts, asks Central Portal with the token whether the version is
+# published, writes the notes, and gets the release app's token, but uploads, drafts, and tags
+# nothing, and takes an existing tag as a warning. It waits for the same approvals, and proves that
+# the secrets of both environments work; not that the tag rulesets let the app tag. A real release
+# is a run with the box unchecked, named "Release <version>" in the run list and the approvals.
 #
 # Only the build runs build code (Gradle and its plugins), and it holds no secret. Two jobs hold
 # secrets, each in its own environment, and run only this repository's scripts and gh: `publish`
@@ -29,9 +32,9 @@ on:
         description: "The SDK version, such as 0.2.0; it must match verahub.version in gradle.properties and have a CHANGELOG.md section"
         required: true
       dry-run:
-        description: "Dry run: check, build, sign, and test the secrets, but publish, draft, and tag nothing"
+        description: "Dry run: check, build, sign, and test the secrets, but publish, draft, and tag nothing (uncheck to release)"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -66,6 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
         run: scripts/release-check "$VERSION"
 
   build:
@@ -110,6 +114,8 @@ jobs:
           VERSION: ${{ inputs.version }}
           MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
           MAVEN_SIGNING_KEY_PASSWORD: ${{ secrets.MAVEN_SIGNING_KEY_PASSWORD }}
+          # The release key, as infra/README.md and the keyservers name it; not a secret.
+          MAVEN_SIGNING_KEY_FINGERPRINT: 48ACED37951FEDCC0983EB361351B866E0F9E237
         run: |
           set -euo pipefail
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
@@ -127,8 +133,9 @@ jobs:
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
         run: |
           set -euo pipefail
-          flags=()
-          if [[ "$DRY_RUN" == true ]]; then flags=(--dry-run); fi
+          # Anything but an explicit false is a dry run.
+          flags=(--dry-run)
+          if [[ "$DRY_RUN" == false ]]; then flags=(); fi
           scripts/maven-central-publish "${flags[@]}" "$RUNNER_TEMP/repository" "$RUNNER_TEMP/bundle.zip" "$VERSION"
 
   release:
@@ -171,12 +178,8 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
-      # A dry run proves that the token reaches this repository, and stops.
-      - name: Check the release app's access
-        if: ${{ inputs.dry-run }}
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY" --jq '"The release app reaches \(.full_name)"'
+      # In a dry run, getting the token above proved the key and the app's installation on this
+      # repository; whether the tag rulesets let the app tag shows only in a real run.
       - name: Tag as the release app
         if: ${{ !inputs.dry-run }}
         env:

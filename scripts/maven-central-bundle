@@ -7,8 +7,9 @@
 #
 #   scripts/maven-central-bundle <repository> <version> <bundle.zip>
 #
-# Signs with the only secret key in GNUPGHOME, unlocked by MAVEN_SIGNING_KEY_PASSWORD, and checks
-# every signature it made. Runs no build code: the bundle job holds the signing key.
+# Signs with the only secret key in GNUPGHOME, which must be the release key whose fingerprint is
+# MAVEN_SIGNING_KEY_FINGERPRINT, unlocked by MAVEN_SIGNING_KEY_PASSWORD, and checks every signature
+# it made. Runs no build code: the bundle job holds the signing key.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -21,8 +22,16 @@ bundle="$(realpath -m "$3")"
 artifacts=(verahub-android verahub-android-preview)
 group_path=io/verahub
 : "${MAVEN_SIGNING_KEY_PASSWORD?MAVEN_SIGNING_KEY_PASSWORD is not set}"
+: "${MAVEN_SIGNING_KEY_FINGERPRINT?MAVEN_SIGNING_KEY_FINGERPRINT is not set}"
 if [[ "$(gpg --batch --list-secret-keys --with-colons 2>/dev/null | grep -c '^sec:')" -ne 1 ]]; then
   echo "GNUPGHOME must hold exactly one secret key, the signing key" >&2
+  exit 1
+fi
+# The primary key's fingerprint: the record after `sec`.
+fingerprint="$(gpg --batch --list-secret-keys --with-colons 2>/dev/null |
+  awk -F: '/^sec:/ { primary = 1; next } primary && /^fpr:/ { print $10; exit }')"
+if [[ "$fingerprint" != "$MAVEN_SIGNING_KEY_FINGERPRINT" ]]; then
+  echo "The secret key in GNUPGHOME is $fingerprint, not the release key $MAVEN_SIGNING_KEY_FINGERPRINT" >&2
   exit 1
 fi
 

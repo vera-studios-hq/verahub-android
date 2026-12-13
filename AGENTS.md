@@ -35,8 +35,8 @@ behaviour it describes, lands in both.
 - Hand-written, with its own public types; the HTTP and JSON layer is internal, so it can be
   replaced without changing what apps see. Swift has no third-party dependency; Kotlin depends
   only on the standard library, kotlinx.coroutines, and kotlinx.serialization (its JSON tree, no
-  compiler plugin), at the lowest versions it builds with, which
-  `scripts/check-kotlin-dependencies` checks on the published artifacts.
+  compiler plugin), at the lowest versions it builds with, which `verahub-android` checks on the
+  published artifacts.
 - The Kotlin SDK needs Android 8.0 (API 26): its public types use `java.time` (`Instant`), which
   older Android has only when the app turns on core library desugaring. Lowering it means
   public types that do not need `java.time`.
@@ -112,22 +112,24 @@ behaviour it describes, lands in both.
 
 - Semantic versioning, `0.x` while the API is in preview. The VeraHub SDKs share major and minor
   versions, so a version means the same features on every platform; patch versions run per
-  platform. A minor version is released here only with the features `verahub-ios` has, or will
-  have, at the same minor version, and a feature that lands here lands there before that minor
-  version is released on either platform.
+  platform. A minor version is released on any platform only once each of its features has landed
+  in every SDK that exists at that minor version (today `verahub-ios` and this repository).
 - A new benefit kind lands in a minor version: it reaches only apps that state it, so apps
   compile and behave unchanged.
 - Tags are plain versions (`0.2.0`).
 - The version is `verahub.version` in `gradle.properties`, which the artifacts carry, and
   `VeraHubClient.SDK_VERSION`, which the SDK names to VeraHub; a test keeps them equal.
-- A release: set both, add the section `## <version>` to `CHANGELOG.md`, merge, then run the
-  Release workflow on `main` with the version, first as a dry run. It checks the version, the
-  notes, that the tag is new, and that CI passed on the commit; builds both artifacts with sources
-  and javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a
-  version that is there already from another build; then tags the version and publishes the
-  release. A dry run signs and bundles the artifacts, checks the Central Portal token and the
-  release app's key, and publishes, drafts, and tags nothing. A version on Maven Central can never
-  be changed or deleted, so a broken one is followed by the next patch version.
+- A release: set both, add the section `## <version>` to `CHANGELOG.md`, merge, then run the Release
+  workflow on `main` with the version: first as a dry run, its default, then with the box unchecked;
+  the run list and the approvals name it "Dry run" or "Release". It checks the version, the notes,
+  that the tag is new, and that CI passed on the commit; builds both artifacts with sources and
+  javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a version
+  that is there already from another build; then tags the version and publishes the release. A dry
+  run signs and bundles the artifacts with the release key (its fingerprint is checked), checks the
+  Central Portal token and the release app's key, takes an existing tag as a warning, and publishes,
+  drafts, and tags nothing; it cannot prove that the tag rulesets let the app tag. A version on
+  Maven Central can never be changed or deleted, so a broken one is followed by the next patch
+  version.
 - A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`), with
   wrapped lines joined (`scripts/release-notes <tag>`). They are written for publishers and never
   refer to VeraHub's repository (an issue, a pull request, a commit); the release workflow refuses

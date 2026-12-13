@@ -4,6 +4,8 @@
 # Actions sets (GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY) and GH_TOKEN allowed to read Actions.
 #
 #   scripts/release-check <tag>
+#
+# With DRY_RUN=true, an existing tag is a warning: a dry run can run for a version already tagged.
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
@@ -22,8 +24,12 @@ git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
 case "$status" in
 2) ;;
 0)
-  echo "::error::The tag $tag already exists"
-  exit 1
+  if [[ "${DRY_RUN:-}" == true ]]; then
+    echo "::warning::The tag $tag already exists; a real run refuses it"
+  else
+    echo "::error::The tag $tag already exists"
+    exit 1
+  fi
   ;;
 *)
   echo "::error::Cannot check whether the tag $tag exists"

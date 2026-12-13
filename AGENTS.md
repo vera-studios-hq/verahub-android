@@ -124,12 +124,13 @@ behaviour it describes, lands in both.
   the run list and the approvals name it "Dry run" or "Release". It checks the version, the notes,
   that the tag is new, and that CI passed on the commit; builds both artifacts with sources and
   javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a version
-  that is there already from another build; then tags the version and publishes the release. A dry
-  run signs and bundles the artifacts with the release key (its fingerprint is checked), checks the
-  Central Portal token and the release app's key, takes an existing tag as a warning, and publishes,
-  drafts, and tags nothing; it cannot prove that the tag rulesets let the app tag. A version on
-  Maven Central can never be changed or deleted, so a broken one is followed by the next patch
-  version.
+  that is there already from another build; then tags the version and publishes the release. Both
+  runs release `main` as it is when they start, so if `main` moved after the dry run (a Renovate
+  merge, say), run the dry run again before the release. A dry run signs and bundles the artifacts
+  with the release key (its fingerprint is checked), checks the Central Portal token and the release
+  app's key, takes an existing tag as a warning, and publishes, drafts, and tags nothing; it cannot
+  prove that the tag rulesets let the app tag. A version on Maven Central can never be changed or
+  deleted, so a broken one is followed by the next patch version.
 - A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`), with
   wrapped lines joined (`scripts/release-notes <tag>`). They are written for publishers and never
   refer to VeraHub's repository (an issue, a pull request, a commit); the release workflow refuses
@@ -167,6 +168,9 @@ behaviour it describes, lands in both.
   shows the version published: `publish` finds exactly that build's files on Maven Central and
   succeeds without uploading, then `release` tags. Never "Re-run all jobs" then: it builds again,
   and a new build need not match the published bytes, which `publish` then refuses.
+- Renovate opens dependency updates and merges some itself once `required` passed, without a
+  review: `renovate.json5` says which merge themselves, which wait for a person, and which floors
+  it never moves.
 - Not enforced:
   - Agents work with the operator's GitHub account, which is the release reviewer and an
     administrator, so nothing technical stops an agent from approving a release run: agents

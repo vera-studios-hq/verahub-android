@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /** The repository's root, which the build passes to the tests. */
-val repositoryRoot: File = File(System.getProperty("verahub.root") ?: "../..")
+val repositoryRoot: File = File(System.getProperty("verahub.root") ?: "..")
 
 /**
  * The publisher spec in `spec/publisher.json`, to check the requests the SDK sends: the API refuses

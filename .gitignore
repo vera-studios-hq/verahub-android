@@ -1,6 +1,4 @@
-.build/
-.swiftpm/
-*.xcodeproj/
-xcuserdata/
-DerivedData/
-Package.resolved
+build/
+.gradle/
+local.properties
+.kotlin/

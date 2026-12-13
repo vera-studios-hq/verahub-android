@@ -1,18 +1,17 @@
-# VeraHub SDKs — agent and contributor guide
+# VeraHub SDK for Android — agent and contributor guide
 
-What the SDKs are: [README.md](README.md). This file covers how they are built.
+What the SDK is: [README.md](README.md). This file covers how it is built.
 
 ## Layout
 
-- The Swift package sits at the root (`Package.swift`, `Sources/`, `Tests/`), because Swift
-  Package Manager reads the manifest there. The Kotlin SDK is the Gradle build in `kotlin/`
-  (`verahub-android`, `verahub-android-preview`, and `buildSrc` with the settings they share);
-  the TypeScript SDK goes to `js/`. Each is ported from the Swift SDK against the same fixtures,
-  and a change of behaviour lands in every SDK that has it.
-- `spec/publisher.json`: the publisher spec the SDKs are built against, copied from a
-  deployment's public URL. `spec/source.json` names the VeraHub commit it came from, for
-  maintainers only: publishers cannot open VeraHub's repository, so release notes link
-  `spec/publisher.json` at the release's tag.
+- The Gradle build sits at the root: the libraries `verahub-android` and `verahub-android-preview`,
+  and `buildSrc` with the settings they share. `host-check/` is an app outside that build.
+- The Swift SDK is the public repository `vera-studios-hq/verahub-ios`; this SDK was ported from
+  it against the same fixtures. The TypeScript SDK will be `vera-studios-hq/verahub-js`.
+- `spec/publisher.json`: the publisher spec the SDK is built against, copied from a deployment's
+  public URL. `spec/source.json` names the VeraHub commit it came from, for maintainers only:
+  publishers cannot open VeraHub's repository, so release notes link `spec/publisher.json` at the
+  release's tag.
 - `fixtures/`: JSON taken from the spec's examples, which every SDK must parse: `responses/`
   (`<operationId>.<status>.json`), `requests/` (`<operationId>.json`), and `problems/`
   (`<code>.json`). Never edit them by hand.
@@ -20,15 +19,18 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
 ## The spec and the fixtures
 
 - `scripts/sync-spec <commit> [<spec URL>]` copies the spec, records the commit, and rewrites the
-  fixtures and their copies in the preview modules (`Sources/VeraHubPreview/Fixtures.swift` and
-  the Kotlin preview's `Fixtures.kt`). The
-  default URL is the development deployment, which serves the newest spec.
+  fixtures and their copy in the preview module (`Fixtures.kt`). The default URL is the
+  development deployment, which serves the newest spec. `verahub-ios` syncs the same spec with
+  its own copy of the script; both repositories build a minor version against the same spec.
 - `scripts/fixtures --check` fails when the fixtures and the spec differ; CI runs it.
 - Build against what the spec states. A route the deployment has not built answers `501`; the
   tests against a deployment pass with a note for it only while the spec still documents that
   `501`, and fail once it drops it.
 
 ## Rules for every SDK
+
+This section is the same in `verahub-ios` and `verahub-android`: a change of it, and a change of
+behaviour it describes, lands in both.
 
 - Hand-written, with its own public types; the HTTP and JSON layer is internal, so it can be
   replaced without changing what apps see. Swift has no third-party dependency; Kotlin depends
@@ -86,63 +88,54 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
 
 ## Commands
 
-- `scripts/check`: the quality gate, as CI runs it (fixtures, shellcheck,
-  `swift format lint --strict`, a build with warnings as errors, the tests). Without Swift on
-  `PATH` it runs in the official Swift image with Podman or Docker. Run it before every commit.
-  `scripts/check swift` or `scripts/check kotlin` checks one SDK. Kotlin needs a JDK 17 or later
-  and `ANDROID_HOME`; its Gradle `check` runs ktfmt, Android lint, and the tests on the JVM, on
-  virtual time. `kotlin/host-check` is an app on the oldest Kotlin (1.9) and Android Gradle
-  plugin (8.7) the README names, which CI builds against the published artifacts; raise them
-  there and in the README together.
-- `swift test --filter <Suite>/<test>`: one test;
-  `kotlin/gradlew -p kotlin :verahub-android:testDebugUnitTest --tests '<Class>.<test>'` in
-  Kotlin.
-- Untested: CI runs the tests on Linux and macOS 15 only, so the iOS 15 to 17 Foundation (date
-  parsing, `URL` strictness) is compiled for but never executed. The background time is tested
-  on a stand-in for `performExpiringActivity`: whether iOS grants it at the background transition,
-  and how long, is not tested and needs a check on a device; tvOS and visionOS are not built.
-  The Kotlin SDK runs its tests on the JVM: the Android parts (Logcat, the app's version, the
-  background report) are compiled and linted but not run, and its transport runs on the JDK's
+- `scripts/check`: the quality gate, as CI runs it (fixtures, shellcheck, then the Gradle `check`
+  with ktfmt, Android lint, and the tests on the JVM, on virtual time, and what the published
+  artifacts depend on). It needs a JDK 17 or later and `ANDROID_HOME`. Run it before every
+  commit. `host-check` is an app on the oldest Kotlin (1.9) and Android Gradle plugin (8.7) the
+  README names, which CI builds against the published artifacts; raise them there and in the
+  README together.
+- `./gradlew :verahub-android:testDebugUnitTest --tests '<Class>.<test>'`: one test.
+- Untested: the tests run on the JVM, so the Android parts (Logcat, the app's version, the
+  background report) are compiled and linted but not run, and the transport runs on the JDK's
   `HttpURLConnection`, never on Android's, which is another implementation. Whether the send at
   the background transition finishes before Android freezes the cached app, and how Android's
-  `HttpURLConnection` answers a refused token on a request with a body, need a check on a
-  device.
+  `HttpURLConnection` answers a refused token on a request with a body, need a check on a device.
 - Tests against a deployment: set `VERAHUB_API_URL` and `VERAHUB_API_KEY` (a publisher API key of
-  a test app there) and run `swift test --filter VeraHubIntegrationTests`, or in Kotlin the class
-  `io.verahub.sdk.DeploymentTest` (skipped without them). CI runs them against
-  the development deployment, whose seeded test app's key is public on purpose, and against the
-  sandbox with the `VERAHUB_SANDBOX_API_KEY` secret; without it, only a pull request passes (forks
-  get no secrets). The catalogue test makes a new end user per run and deletes it, so runs never
-  share its reveal limit; each run takes one unique code of the seeded pool per deployment.
-- `scripts/check-prefixed-tags`: proves Swift Package Manager ignores tags such as
-  `android-1.4.2`; CI runs it with Xcode's toolchain.
+  a test app there) and run the class `io.verahub.sdk.DeploymentTest` (skipped without them). CI
+  runs them against the development deployment, whose seeded test app's key is public on purpose,
+  and against the sandbox with the `VERAHUB_SANDBOX_API_KEY` secret; without it, only a pull
+  request passes (forks get no secrets). The catalogue test makes a new end user per run and
+  deletes it, so runs never share its reveal limit; each run takes one unique code of the seeded
+  pool per deployment.
 
 ## Versions and releases
 
-- Semantic versioning, `0.x` while the API is in preview. The SDKs share major and minor versions,
-  so a version means the same features on every platform; patch versions run per platform.
+- Semantic versioning, `0.x` while the API is in preview. The VeraHub SDKs share major and minor
+  versions, so a version means the same features on every platform; patch versions run per
+  platform. A minor version is released here only with the features `verahub-ios` has, or will
+  have, at the same minor version, and a feature that lands here lands there before that minor
+  version is released on either platform.
 - A new benefit kind lands in a minor version: it reaches only apps that state it, so apps
   compile and behave unchanged.
-- Swift tags are bare (`0.1.0`); the other SDKs' tags carry a prefix (`android-1.4.2`,
-  `js-1.4.2`). Swift Package Manager ignores tags that are not semantic versions: checked with
-  Swift 6.4.2 on Linux, and by CI with Xcode on every run.
-- A Swift release: set `VeraHubClient.sdkVersion`, add the version's section to `CHANGELOG.md`,
-  merge, then run the Release workflow on `main` with the version. It checks both, that the tag
-  is new, and that CI passed on the commit, tags it, and publishes the release with notes linking
-  the spec at the tag.
-- The Kotlin SDK's version is `verahub.version` in `kotlin/gradle.properties`, which the artifacts
-  carry, and `VeraHubClient.SDK_VERSION`, which it names to VeraHub; a test keeps them equal.
-- An Android release: set both, add the section `## android-<version>` to `CHANGELOG.md`, merge,
-  then run the Android release workflow on `main` with the version. It checks the version, the
+- Tags are plain versions (`0.2.0`).
+- The version is `verahub.version` in `gradle.properties`, which the artifacts carry, and
+  `VeraHubClient.SDK_VERSION`, which the SDK names to VeraHub; a test keeps them equal.
+- A release: set both, add the section `## <version>` to `CHANGELOG.md`, merge, then run the
+  Release workflow on `main` with the version, first as a dry run. It checks the version, the
   notes, that the tag is new, and that CI passed on the commit; builds both artifacts with sources
   and javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a
-  version that is there already from another build; then tags `android-<version>` and publishes
-  the release. A version on Maven Central can never be changed or deleted, so a broken one is
-  followed by the next patch version.
-- A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`,
-  `## android-0.2.0`), with wrapped lines joined (`scripts/release-notes <tag>`). They are written
-  for publishers and never refer to VeraHub's repository (an issue, a pull request, a commit); the
-  release workflows refuse notes that do. Code in them is fenced.
+  version that is there already from another build; then tags the version and publishes the
+  release. A dry run signs and bundles the artifacts, checks the Central Portal token and the
+  release app's key, and publishes, drafts, and tags nothing. A version on Maven Central can never
+  be changed or deleted, so a broken one is followed by the next patch version.
+- A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`), with
+  wrapped lines joined (`scripts/release-notes <tag>`). They are written for publishers and never
+  refer to VeraHub's repository (an issue, a pull request, a commit); the release workflow refuses
+  notes that do. Code in them is fenced.
+- The 0.2.0 artifacts were built and published from `vera-studios-hq/verahub-sdk` (now
+  `verahub-ios`) before the SDK moved here; their POMs name that repository. This repository's
+  history was taken from it with the other SDK's files left out, and its tag `0.2.0` is that
+  history's commit of the one they were built from (`984e779` there), with the same SDK code.
 
 ## What the repository enforces
 
@@ -154,21 +147,20 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
   job that uses it, with no administrator bypass, and accepting runs on `main` only, so a branch
   with its own copy of a workflow cannot release:
   - `release`: the release app's `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY`
-    secret. The jobs that tag run in it (the Release workflow's, and the Android release's
-    `release`).
+    secret, a key of its own for this repository. The Release workflow's `release` job runs in
+    it.
   - `maven-central`: the Central Portal user token (`MAVEN_CENTRAL_USERNAME`,
     `MAVEN_CENTRAL_PASSWORD`) and the signing key (`MAVEN_SIGNING_KEY`,
-    `MAVEN_SIGNING_KEY_PASSWORD`). Only the Android release's `publish` runs in it.
-  Both workflows release only a commit whose CI run from its push to `main` passed. An Android
-  release waits for approval twice: before it publishes to Maven Central, and before it tags.
-- Tags: only the GitHub App `verahub-sdk-release` (installed on this repository only, with
-  contents write) may create one; it gets its token just before it tags. No one may move or
+    `MAVEN_SIGNING_KEY_PASSWORD`). Only the Release workflow's `publish` runs in it.
+  The workflow releases only a commit whose CI run from its push to `main` passed, and waits for
+  approval twice: before it publishes to Maven Central, and before it tags.
+- Tags: only the GitHub App `verahub-sdk-release` (installed on `verahub-ios` and this repository,
+  with contents write) may create one; it gets its token just before it tags. No one may move or
   delete a tag. Releases are immutable: a published release's tag and assets never change, and a
   version once released is never released again, also after deleting it.
 - A run drafts the release, tags, then publishes the draft. A run that failed before the tag
   leaves a draft to delete; one that failed after it leaves a tag that stays and a draft the
-  operator publishes (`gh release edit <tag> --draft=false --verify-tag`, with `--latest=false`
-  for an `android-*` tag: "Latest" stays the Swift package). An Android release whose upload
+  operator publishes (`gh release edit <tag> --draft=false --verify-tag`). A release whose upload
   Central Portal accepted but that failed later is finished with "Re-run failed jobs" once Central
   shows the version published: `publish` finds exactly that build's files on Maven Central and
   succeeds without uploading, then `release` tags. Never "Re-run all jobs" then: it builds again,
@@ -179,7 +171,7 @@ What the SDKs are: [README.md](README.md). This file covers how they are built.
     never approve one.
   - Administrators can change these settings; a change is shown to the operator before it is
     made.
-- Every secret of an environment reaches every job in it. A job that runs build code (Gradle,
-  npm) never runs in an environment: the Android release builds in a job without secrets, and
-  `publish` only signs and uploads what that build produced, with this repository's scripts. So
-  neither the app key nor the signing key and token can leak through a build dependency.
+- Every secret of an environment reaches every job in it. A job that runs build code (Gradle)
+  never runs in an environment: the release builds in a job without secrets, and `publish` only
+  signs and uploads what that build produced, with this repository's scripts. So neither the app
+  key nor the signing key and token can leak through a build dependency.

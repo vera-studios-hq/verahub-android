@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Signs the Kotlin SDK's artifacts of one version and zips them into the bundle Central Portal's
 # Publisher API takes. Reads the Maven repository that
-#   kotlin/gradlew -p kotlin publishAllPublicationsToLocalRepository
-# writes (kotlin/build/repository), which must hold exactly that version of both artifacts, each
+#   ./gradlew publishAllPublicationsToLocalRepository
+# writes (build/repository), which must hold exactly that version of both artifacts, each
 # with its POM, Gradle module metadata, sources, and javadoc, and their checksums.
 #
 #   scripts/maven-central-bundle <repository> <version> <bundle.zip>

@@ -83,6 +83,20 @@ class UnreadableAnswerTest : ApiTest() {
         "an answer that is not an object",
         "the answer is not an object",
       ),
+      report(
+        reported
+          .replace("\"The shop says the code is not valid.\"", "\"my $MARKER note\"")
+          .replace("\"id\": \"019a9a41-5b20-7c83-8e1f-2d4b6c8a0f35\",", ""),
+        "a missing field beside a comment",
+        "id is missing",
+      ),
+      reveal(
+        revealed
+          .replace("\"width\": 512", "\"width\": 123456789012345678901234567890")
+          .replace("\"ALPEN-7K4Q-92XD\"", "\"$MARKER\""),
+        "a number too large beside a code",
+        "width is not an integer",
+      ),
       report("{\"comment\": x$MARKER}", "an unquoted comment", "id is missing"),
     )
 

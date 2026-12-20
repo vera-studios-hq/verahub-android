@@ -207,6 +207,10 @@ reveal gives a new code: that is why a screen that only shows a code reads it in
 `reveal(couponId)` reveals by id, such as a coupon code's `coupon.id` once its `nextRevealAt` has
 passed.
 
+Every coupon and coupon code carries a click-out. Open its `url` unaltered in the system browser
+or a Custom Tab, never in a `WebView`. Do not store it: use the one that comes with the offer or
+code each time you load it.
+
 ### Report a code that did not work
 
 When a code fails at the brand's shop, the user can report it from your app; someone at VeraHub
@@ -232,10 +236,6 @@ answer did not carry it. A comment holds up to 500 Unicode code points, newlines
 other control characters; VeraHub stores it trimmed, and a blank one as none.
 `reportCouponCode(couponCodeId, comment)` reports by id; an id the user holds no code with throws
 `COUPON_CODE_NOT_FOUND`.
-
-Every coupon and coupon code carries a click-out. Open its `url` unaltered in the system browser
-or a Custom Tab, never in a `WebView`. Do not store it: use the one that comes with the offer or
-code each time you load it.
 
 ## Errors
 

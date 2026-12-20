@@ -37,7 +37,7 @@ class UnreadableAnswerTest : ApiTest() {
       reveal(
         revealed.replace("\"ALPEN-7K4Q-92XD\",", "\"$MARKER\"x,"),
         "a syntax error right after a code",
-        "not JSON",
+        "it is not JSON",
       ),
       reveal(
         revealed.replace("\"ALPEN-7K4Q-92XD\",", "$MARKER,"),
@@ -58,7 +58,7 @@ class UnreadableAnswerTest : ApiTest() {
           "\"my $MARKER note\"x",
         ),
         "a syntax error right after a comment",
-        "not JSON",
+        "it is not JSON",
       ),
       report(
         reported.replace("\"2026-12-07T18:05:00.000Z\"", "\"my $MARKER note\""),
@@ -69,6 +69,19 @@ class UnreadableAnswerTest : ApiTest() {
         reported.replace("\"019a9a41-5b20-7c83-8e1f-2d4b6c8a0f35\"", "[\"my $MARKER note\"]"),
         "a comment in a field of another type",
         "id is not a string",
+      ),
+      report(
+        reported.replace(
+          "\"The shop says the code is not valid.\"",
+          "{\"text\": \"my $MARKER note\"}",
+        ),
+        "a comment field of another type",
+        "comment is not a string",
+      ),
+      report(
+        "[\"my $MARKER note\"]",
+        "an answer that is not an object",
+        "the answer is not an object",
       ),
       report("{\"comment\": x$MARKER}", "an unquoted comment", "id is missing"),
     )

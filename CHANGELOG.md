@@ -5,6 +5,14 @@ tag; its release notes link it. The VeraHub SDKs share major and minor versions:
 ([`verahub-ios`](https://github.com/vera-studios-hq/verahub-ios)) at the same minor version has
 the same features.
 
+## 0.3.1
+
+- An answer from VeraHub that this SDK version cannot read is named in the log and in the
+  exception's message by the field that could not be read, and no longer with the value of a date
+  that could not be read, which could be part of a coupon code or a report's comment.
+- An answer that is not JSON is named "it is not JSON" in the exception's message and the log, as
+  in the Swift and TypeScript SDKs, instead of "not JSON".
+
 ## 0.3.0
 
 Users can report a coupon code that did not work at the brand's shop. Code written for 0.2.0

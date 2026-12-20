@@ -16,7 +16,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
-/** An answer that does not have the shape this SDK version reads. */
+/**
+ * An answer that does not have the shape this SDK version reads. The message names what could not
+ * be read, a field or that the answer is not JSON, and never a value from the answer, such as a
+ * code or a report's comment: it goes into the log and the error.
+ */
 internal class WireException(message: String) : Exception(message)
 
 /**
@@ -27,7 +31,8 @@ internal object JsonRead {
     try {
       Json.parseToJsonElement(text)
     } catch (e: IllegalArgumentException) {
-      throw WireException("not JSON")
+      // The parser's text quotes the answer around the error.
+      throw WireException("it is not JSON")
     }
 
   fun obj(element: JsonElement?, at: String): JsonObject =
@@ -75,7 +80,7 @@ internal fun JsonObject.instant(key: String): Instant =
 
 internal fun JsonObject.instantOrNull(key: String): Instant? {
   val text = stringOrNull(key) ?: return null
-  return IsoDate.parse(text) ?: throw WireException("$key is not an RFC 3339 date-time: $text")
+  return IsoDate.parse(text) ?: throw WireException("$key is not an RFC 3339 date-time")
 }
 
 /** An absolute URL, kept as the API wrote it. */

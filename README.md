@@ -19,8 +19,8 @@ repositories; add the SDK to your app:
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-  implementation("io.verahub:verahub-android:0.3.0")
-  debugImplementation("io.verahub:verahub-android-preview:0.3.0")
+  implementation("io.verahub:verahub-android:0.3.1")
+  debugImplementation("io.verahub:verahub-android-preview:0.3.1")
 }
 ```
 

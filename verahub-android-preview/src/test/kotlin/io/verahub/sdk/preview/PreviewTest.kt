@@ -3,6 +3,7 @@
 package io.verahub.sdk.preview
 
 import io.verahub.sdk.BenefitKind
+import io.verahub.sdk.CodeReportResult
 import io.verahub.sdk.Consent
 import io.verahub.sdk.InternalVeraHubApi
 import io.verahub.sdk.RevealResult
@@ -109,6 +110,38 @@ class PreviewTest {
     assertEquals("10 % auf alles", held.first().coupon.title)
     assertEquals(couponCode, client.couponCode(couponCode.id))
     assertEquals(2, client.offerDetail(offer).couponCodes.size)
+  }
+
+  @Test
+  fun aCodeCanBeReportedOnceADayAsOnADeployment() = previewTest { preview, _ ->
+    val client = preview.client
+    val held = client.couponCodes().loadNext().first()
+    assertEquals(true, held.codeReport?.isAllowed)
+
+    val result = client.reportCouponCode(held, "  Not valid at checkout. ")
+    val report = assertIs<CodeReportResult.Reported>(result).report
+    assertEquals(held.id, report.couponCodeId)
+    assertEquals("Not valid at checkout.", report.comment)
+    assertEquals(report.createdAt.plusSeconds(24L * 3600), report.nextReportAt)
+
+    val after = client.couponCode(held.id)
+    assertEquals(false, after.codeReport?.isAllowed)
+    assertEquals(report.nextReportAt, after.codeReport?.nextReportAt)
+    assertEquals(
+      CodeReportResult.AlreadyReported(report.nextReportAt),
+      client.reportCouponCode(held),
+    )
+    // A new code can be reported too.
+    val offer = client.offers().loadNext().first()
+    val revealed = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[1])).couponCode
+    assertEquals(true, revealed.codeReport?.isAllowed)
+    assertIs<CodeReportResult.Reported>(client.reportCouponCode(revealed.id))
+    try {
+      client.reportCouponCode("nope")
+      fail("Expected COUPON_CODE_NOT_FOUND")
+    } catch (e: VeraHubException) {
+      assertEquals(VeraHubException.Kind.COUPON_CODE_NOT_FOUND, e.kind)
+    }
   }
 
   @Test

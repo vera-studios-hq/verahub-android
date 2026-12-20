@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.widget.TextView
 import io.verahub.sdk.BenefitKind
+import io.verahub.sdk.CodeReportResult
 import io.verahub.sdk.Consent
 import io.verahub.sdk.RevealResult
 import io.verahub.sdk.VeraHubClient
@@ -43,6 +44,15 @@ class MainActivity : Activity() {
             is RevealResult.Revealed -> result.couponCode.code
             is RevealResult.Unavailable -> result.reason.toString()
           }
+        val couponCode = client.couponCodes().loadNext().first()
+        if (couponCode.codeReport?.isAllowed != false) {
+          text.text =
+            when (val report = client.reportCouponCode(couponCode, "It did not work.")) {
+              is CodeReportResult.Reported -> report.report.id
+              is CodeReportResult.AlreadyReported -> report.nextReportAt.toString()
+              CodeReportResult.Expired -> "expired"
+            }
+        }
       } catch (e: VeraHubException) {
         text.text =
           when (e.kind) {

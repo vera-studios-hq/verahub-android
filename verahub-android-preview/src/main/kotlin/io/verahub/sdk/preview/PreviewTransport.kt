@@ -165,6 +165,11 @@ internal class PreviewTransport(
             ?: return problem("request-invalid")
         revealCoupon(couponId)
       }
+      "POST coupon-codes/*/reports" ->
+        reportCouponCode(
+          id,
+          (body?.get("comment") as? JsonPrimitive)?.takeIf { it.isString }?.content,
+        )
       "PUT consent" -> {
         val analytics = (body?.get("analytics") as? JsonPrimitive)?.booleanOrNull
         val personalisation = (body?.get("personalisation") as? JsonPrimitive)?.booleanOrNull
@@ -258,11 +263,49 @@ internal class PreviewTransport(
                   "brand" to offer["brand"]!!,
                 ),
               ),
+            "codeReport" to JsonObject(mapOf("allowed" to JsonPrimitive(true))),
           ),
         ),
       )
     couponCodes.add(0, code)
     return 201 to code
+  }
+
+  /**
+   * A code report as a deployment answers it: once per coupon code in 24 hours, not for an expired
+   * one; the coupon code's `codeReport` then says when it can be reported again.
+   */
+  private fun reportCouponCode(id: String, comment: String?): Pair<Int, JsonObject?> {
+    val index = couponCodes.indexOfFirst { it["id"]?.jsonPrimitive?.content == id }
+    if (index < 0) return problem("coupon-code-not-found")
+    val couponCode = couponCodes[index]
+    if (couponCode["expired"]?.jsonPrimitive?.booleanOrNull == true) {
+      return problem("coupon-code-expired")
+    }
+    val now = Instant.now()
+    val blocked =
+      (couponCode["codeReport"] as? JsonObject)?.get("nextReportAt")?.jsonPrimitive?.content
+    if (blocked != null && Instant.parse(blocked).isAfter(now)) {
+      return 409 to
+        fixture("problems/already-reported").with("nextReportAt" to JsonPrimitive(blocked))
+    }
+    val nextReportAt = JsonPrimitive(format.format(now.plusSeconds(24L * 3600)))
+    couponCodes[index] =
+      couponCode.with(
+        "codeReport" to
+          JsonObject(mapOf("allowed" to JsonPrimitive(false), "nextReportAt" to nextReportAt)),
+      )
+    // Stored trimmed, and an empty or blank comment as none.
+    val stored = comment?.trim()?.takeIf { it.isNotEmpty() }
+    return 201 to
+      JsonObject(
+        mapOf(
+          "id" to JsonPrimitive(UUID.randomUUID().toString()),
+          "couponCodeId" to JsonPrimitive(id),
+          "createdAt" to JsonPrimitive(format.format(now)),
+          "nextReportAt" to nextReportAt,
+        ) + listOfNotNull(stored?.let { "comment" to JsonPrimitive(it) }),
+      )
   }
 
   /** [offer] with each coupon's waiting period ending at [nextRevealAt]. */

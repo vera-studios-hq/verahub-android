@@ -218,6 +218,45 @@ internal constructor(
   public val coupon: CouponCodeCoupon,
   /** The offer it came from. */
   public val offer: CouponCodeOffer,
+  /**
+   * Whether the user can report now that the code did not work at the brand's shop
+   * ([VeraHubClient.reportCouponCode]); `null` when VeraHub's answer did not say.
+   */
+  public val codeReport: CodeReportState?,
+)
+
+/**
+ * Whether a coupon code can be reported now, from [CouponCode.codeReport].
+ *
+ * Offer the report at the code, and disable it while [isAllowed] is `false`; hide it for an expired
+ * code.
+ */
+public data class CodeReportState
+internal constructor(
+  /**
+   * Whether the user can report the code now: `false` for an expired code and within 24 hours of
+   * its last report, and possibly for other reasons later. Read it rather than working it out.
+   */
+  public val isAllowed: Boolean,
+  /** While a report of the last 24 hours blocks a new one: when the code can be reported again. */
+  public val nextReportAt: Instant?,
+)
+
+/**
+ * A report that a coupon code did not work at the brand's shop, which VeraHub stored. Someone at
+ * VeraHub follows it up; the app gets no follow-up status.
+ */
+public data class CodeReport
+internal constructor(
+  public val id: String,
+  /** The coupon code reported. */
+  public val couponCodeId: String,
+  /** The comment as VeraHub stored it: trimmed; `null` when the user wrote none. */
+  public val comment: String?,
+  /** When the report was made. */
+  public val createdAt: Instant,
+  /** When the coupon code can be reported again, 24 hours after this report. */
+  public val nextReportAt: Instant,
 )
 
 /** The coupon a coupon code came from. */

@@ -14,11 +14,14 @@ compiles and behaves as before.
   wrote one, and `reportCouponCode(couponCodeId, comment)` by its id. It returns a
   `CodeReportResult`: `Reported` with the report; `AlreadyReported` with `nextReportAt` for a code
   reported in the last 24 hours, which stores nothing and is meant for a thank-you or "already
-  reported today", not an error message; or `Expired` for an expired code. A code the user does
-  not hold throws `COUPON_CODE_NOT_FOUND`.
+  reported today", not an error message; `Expired` for an expired code; or `NotAllowed` for a
+  refusal this version does not know. A code the user does not hold throws
+  `COUPON_CODE_NOT_FOUND`. A comment holds up to 500 Unicode code points, with the line feed as
+  its only control character; VeraHub refuses others, which throws `UNEXPECTED`.
 - A `CouponCode` carries `codeReport`: whether it can be reported now (`isAllowed`) and, after a
   report, when it can be reported again (`nextReportAt`).
-- The preview answers reports as a deployment does: once, then `AlreadyReported` for 24 hours.
+- The preview answers reports as a deployment does: once, then `AlreadyReported` for 24 hours,
+  and a comment VeraHub would refuse throws `UNEXPECTED`.
 
 ## 0.2.0
 

@@ -325,9 +325,11 @@ private constructor(
    *
    * @param couponCode The coupon code that did not work.
    * @param comment What the user says about the code, as they typed it: at most 500 Unicode code
-   *   points (`comment.codePointCount(0, comment.length)`), and no control characters other than
-   *   newlines; VeraHub refuses others, which throws [VeraHubException.Kind.UNEXPECTED]. VeraHub
-   *   stores it trimmed, and an empty or blank one as none.
+   *   points (`comment.codePointCount(0, comment.length)`) as passed, with the line feed as its
+   *   only control character; tabs, carriage returns, and other control characters are refused.
+   *   VeraHub refuses a comment that breaks these rules, which throws
+   *   [VeraHubException.Kind.UNEXPECTED]. VeraHub stores it trimmed, and an empty or blank one as
+   *   none.
    */
   public suspend fun reportCouponCode(
     couponCode: CouponCode,
@@ -364,7 +366,8 @@ private constructor(
                 problemCode = problem.code,
               ),
           )
-        else -> throw session.error(problem)
+        // A refusal this version does not know, as for reveals.
+        else -> CodeReportResult.NotAllowed
       }
     }
     return CodeReportResult.Reported(session.read(endpoint, json.body, Wire::codeReport))

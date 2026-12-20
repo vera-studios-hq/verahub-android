@@ -114,17 +114,30 @@ class CodeReportTest : ApiTest() {
   }
 
   @Test
-  fun anUnknownConflictIsAnError() = runClientTest {
+  fun aConflictThisVersionDoesNotKnowIsNotAllowed() = runClientTest {
     val api = FakeApi()
-    api.on(
-      "POST",
-      reportsPath,
-      Answer(409, """{"type":"/problems/later","code":"later","title":"Conflict","status":409}"""),
-    )
+    // A refusal code a later API version could answer, and a conflict without a readable code.
+    val bodies =
+      ArrayDeque(
+        listOf(
+          """{"type":"/problems/later","code":"later","title":"Conflict","status":409}""",
+          "<html>Conflict</html>",
+        ),
+      )
+    api.on("POST", reportsPath) { Answer(409, synchronized(bodies) { bodies.removeFirst() }) }
     val client = makeClient(api)
-    val error = veraHubException { client.reportCouponCode(couponCodeId) }
+    repeat(2) { assertEquals(CodeReportResult.NotAllowed, client.reportCouponCode(couponCodeId)) }
+    client.signOut()
+  }
+
+  @Test
+  fun anotherRefusalStatusIsStillAnError() = runClientTest {
+    val api = FakeApi()
+    api.on("POST", reportsPath, Answer.problem("request-invalid"))
+    val client = makeClient(api)
+    val error = veraHubException { client.reportCouponCode(couponCodeId, "ok") }
     assertEquals(VeraHubException.Kind.UNEXPECTED, error.kind)
-    assertEquals("later", error.problemCode)
+    assertEquals(400, error.status)
     client.signOut()
   }
 

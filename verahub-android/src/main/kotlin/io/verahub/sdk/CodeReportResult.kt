@@ -20,7 +20,8 @@ public sealed class CodeReportResult {
 
   /**
    * The code was reported within the last 24 hours, by this or another device of the user; nothing
-   * was stored. It can be reported again at [nextReportAt].
+   * was stored now. It can be reported again at [nextReportAt]. A retry after a lost answer also
+   * gives it, for the report the lost answer stored, so thank the user alike.
    */
   public data class AlreadyReported(public val nextReportAt: Instant) : CodeReportResult() {
     override val report: CodeReport?
@@ -32,6 +33,16 @@ public sealed class CodeReportResult {
    * ([CouponCode.isExpired]).
    */
   public data object Expired : CodeReportResult() {
+    override val report: CodeReport?
+      get() = null
+  }
+
+  /**
+   * VeraHub refused the report for a reason this SDK version does not know, as
+   * [CodeReportState.isAllowed] can be `false` for; nothing was stored. Disable the report. It
+   * catches every such refusal, and a later version can tell a specific one apart.
+   */
+  public data object NotAllowed : CodeReportResult() {
     override val report: CodeReport?
       get() = null
   }

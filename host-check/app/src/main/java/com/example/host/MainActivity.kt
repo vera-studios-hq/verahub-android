@@ -51,6 +51,7 @@ class MainActivity : Activity() {
               is CodeReportResult.Reported -> report.report.id
               is CodeReportResult.AlreadyReported -> report.nextReportAt.toString()
               CodeReportResult.Expired -> "expired"
+              CodeReportResult.NotAllowed -> "not allowed"
             }
         }
       } catch (e: VeraHubException) {

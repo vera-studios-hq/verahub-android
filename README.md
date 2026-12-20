@@ -72,8 +72,8 @@ offer, and a new code for it comes later (its `nextRevealAt`): revealing it answ
 `RevealResult.Revealed` with the held code and `created = false`. The second coupon gives a new
 code, `created = true`, which is the user's for good: revealing it again answers that code with
 `created = false`. A report of a code answers as on a deployment too: once, and then
-`CodeReportResult.AlreadyReported` for 24 hours, with the code's `codeReport` showing it. To see
-your other states, pass options:
+`CodeReportResult.AlreadyReported` for 24 hours, with the code's `codeReport` showing it; a
+comment VeraHub would refuse throws `UNEXPECTED`. To see your other states, pass options:
 
 ```kotlin
 val kinds = setOf(BenefitKind.COUPON)
@@ -226,14 +226,22 @@ when (client.reportCouponCode(couponCode, comment)) {
   is CodeReportResult.Reported -> showThanks()
   is CodeReportResult.AlreadyReported -> showThanks(reportedToday = true) // a result, not an error
   CodeReportResult.Expired -> hideReportButton()
+  CodeReportResult.NotAllowed -> disableReportButton() // a refusal this SDK version does not know
 }
 ```
 
 A code can be reported once in 24 hours; within them a report answers `AlreadyReported` with
-`nextReportAt`, and stores nothing. `codeReport` says whether a report is allowed now and, after
-one, `nextReportAt`; read it again with the code after a report. It is `null` only when VeraHub's
-answer did not carry it. A comment holds up to 500 Unicode code points, newlines allowed but no
-other control characters; VeraHub stores it trimmed, and a blank one as none.
+`nextReportAt`, and stores nothing. The SDK retries a report whose answer was lost, so a first
+report can also answer `AlreadyReported`: thank the user either way. `NotAllowed` is VeraHub
+refusing the report for a reason this SDK version does not know; nothing was stored. `codeReport`
+says whether a report is allowed now and, after one, `nextReportAt`; read it again with the code
+after a report. It is `null` only when VeraHub's answer did not carry it.
+
+A comment holds up to 500 Unicode code points (`comment.codePointCount(0, comment.length)`) as
+you pass it, and its only allowed control character is the line feed: tabs, carriage returns (so
+`\r\n`), and other control characters are refused. VeraHub refuses a comment that breaks these
+rules, and the call throws `UNEXPECTED`, so limit and clean the text field before you pass it.
+VeraHub stores the comment trimmed, and a blank one as none.
 `reportCouponCode(couponCodeId, comment)` reports by id; an id the user holds no code with throws
 `COUPON_CODE_NOT_FOUND`.
 

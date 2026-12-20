@@ -31,9 +31,11 @@ import kotlinx.serialization.json.jsonPrimitive
 internal class PreviewTransport(
   private val reveal: VeraHubPreviewServer.RevealBehaviour,
   private val latency: Duration,
-  now: Instant,
+  /** The client's time, which reports and their 24-hour window go by. */
+  private val clock: () -> Instant,
 ) : Transport {
   private val lock = Any()
+  private val now = clock()
 
   /**
    * When a coupon with a waiting period gives a new code: a month after the preview started, so it
@@ -84,7 +86,11 @@ internal class PreviewTransport(
     // Every request with a user token states the kinds the app shows; the API refuses one that
     // does not.
     if (request.headers["VeraHub-Benefit-Kinds"].isNullOrBlank()) problem("request-invalid")
-      else synchronized(lock) { route(request.method, path, query, body) }
+      else
+        synchronized(lock) {
+          reopenCodeReports()
+          route(request.method, path, query, body)
+        }
     val headers =
       mutableMapOf(
         "Content-Type" to if (status < 400) "application/json" else "application/problem+json",
@@ -165,11 +171,16 @@ internal class PreviewTransport(
             ?: return problem("request-invalid")
         revealCoupon(couponId)
       }
-      "POST coupon-codes/*/reports" ->
-        reportCouponCode(
-          id,
-          (body?.get("comment") as? JsonPrimitive)?.takeIf { it.isString }?.content,
-        )
+      "POST coupon-codes/*/reports" -> {
+        // As the API checks it, before the coupon code: a string of at most 500 code points as
+        // sent, whose only control character is the line feed.
+        val comment = body?.get("comment")
+        val text = (comment as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (comment != null && (text == null || !isValidComment(text))) {
+          return problem("request-invalid")
+        }
+        reportCouponCode(id, text)
+      }
       "PUT consent" -> {
         val analytics = (body?.get("analytics") as? JsonPrimitive)?.booleanOrNull
         val personalisation = (body?.get("personalisation") as? JsonPrimitive)?.booleanOrNull
@@ -282,7 +293,7 @@ internal class PreviewTransport(
     if (couponCode["expired"]?.jsonPrimitive?.booleanOrNull == true) {
       return problem("coupon-code-expired")
     }
-    val now = Instant.now()
+    val now = clock()
     val blocked =
       (couponCode["codeReport"] as? JsonObject)?.get("nextReportAt")?.jsonPrimitive?.content
     if (blocked != null && Instant.parse(blocked).isAfter(now)) {
@@ -306,6 +317,27 @@ internal class PreviewTransport(
           "nextReportAt" to nextReportAt,
         ) + listOfNotNull(stored?.let { "comment" to JsonPrimitive(it) }),
       )
+  }
+
+  /**
+   * Turns each coupon code whose report window has passed reportable again, as a deployment shows
+   * it; called with the lock held.
+   */
+  private fun reopenCodeReports() {
+    val now = clock()
+    for (index in couponCodes.indices) {
+      val until =
+        (couponCodes[index]["codeReport"] as? JsonObject)
+          ?.get("nextReportAt")
+          ?.jsonPrimitive
+          ?.content ?: continue
+      if (!Instant.parse(until).isAfter(now)) {
+        couponCodes[index] =
+          couponCodes[index].with(
+            "codeReport" to JsonObject(mapOf("allowed" to JsonPrimitive(true))),
+          )
+      }
+    }
   }
 
   /** [offer] with each coupon's waiting period ending at [nextRevealAt]. */
@@ -362,6 +394,10 @@ internal class PreviewTransport(
       val code = "PREVIEW-" + (1..4).map { letters.random() }.joinToString("")
       return couponCode.with("code" to JsonPrimitive(code))
     }
+
+    fun isValidComment(comment: String): Boolean =
+      comment.codePointCount(0, comment.length) <= 500 &&
+        comment.none { it != '\n' && (it in '\u0000'..'\u001F' || it in '\u007F'..'\u009F') }
 
     fun decode(text: String): String = java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
   }

@@ -66,6 +66,8 @@ internal class Problem(
   val requestId: String?,
   /** Whole seconds. */
   val retryAfter: Long?,
+  /** The problem's JSON, for a call that reads a problem's extension. */
+  val fields: JsonObject? = null,
 ) : Exception("HTTP $status ${code ?: ""}")
 
 /** A successful answer's status and JSON object. */
@@ -398,6 +400,7 @@ internal class Session(
         detail = fields?.lenientString("detail"),
         requestId = fields?.lenientString("requestId") ?: response.header("X-Request-Id"),
         retryAfter = response.header("Retry-After")?.let(::retryAfter),
+        fields = fields,
       )
     }
 

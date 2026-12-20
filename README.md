@@ -19,8 +19,8 @@ repositories; add the SDK to your app:
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-  implementation("io.verahub:verahub-android:0.2.0")
-  debugImplementation("io.verahub:verahub-android-preview:0.2.0")
+  implementation("io.verahub:verahub-android:0.3.0")
+  debugImplementation("io.verahub:verahub-android-preview:0.3.0")
 }
 ```
 
@@ -71,7 +71,9 @@ Reveals answer as on a deployment. The sample user holds a code of the first cou
 offer, and a new code for it comes later (its `nextRevealAt`): revealing it answers
 `RevealResult.Revealed` with the held code and `created = false`. The second coupon gives a new
 code, `created = true`, which is the user's for good: revealing it again answers that code with
-`created = false`. To see your other states, pass options:
+`created = false`. A report of a code answers as on a deployment too: once, and then
+`CodeReportResult.AlreadyReported` for 24 hours, with the code's `codeReport` showing it; a
+comment VeraHub would refuse throws `UNEXPECTED`. To see your other states, pass options:
 
 ```kotlin
 val kinds = setOf(BenefitKind.COUPON)
@@ -209,6 +211,40 @@ Every coupon and coupon code carries a click-out. Open its `url` unaltered in th
 or a Custom Tab, never in a `WebView`. Do not store it: use the one that comes with the offer or
 code each time you load it.
 
+### Report a code that did not work
+
+When a code fails at the brand's shop, the user can report it from your app; someone at VeraHub
+follows it up, and the app gets no follow-up status. Offer a button at the code with an optional
+comment, and thank the user:
+
+```kotlin
+// The button: disabled while reporting is not allowed, hidden for an expired code.
+val canReport = couponCode.codeReport?.isAllowed ?: true
+val showButton = !couponCode.isExpired
+
+when (client.reportCouponCode(couponCode, comment)) {
+  is CodeReportResult.Reported -> showThanks()
+  is CodeReportResult.AlreadyReported -> showThanks(reportedToday = true) // a result, not an error
+  CodeReportResult.Expired -> hideReportButton()
+  CodeReportResult.NotAllowed -> disableReportButton() // a refusal this SDK version does not know
+}
+```
+
+A code can be reported once in 24 hours; within them a report answers `AlreadyReported` with
+`nextReportAt`, and stores nothing. The SDK retries a report whose answer was lost, so a first
+report can also answer `AlreadyReported`: thank the user either way. `NotAllowed` is VeraHub
+refusing the report for a reason this SDK version does not know; nothing was stored. `codeReport`
+says whether a report is allowed now and, after one, `nextReportAt`; read it again with the code
+after a report. It is `null` only when VeraHub's answer did not carry it.
+
+A comment holds up to 500 Unicode code points (`comment.codePointCount(0, comment.length)`) as
+you pass it, and its only allowed control character is the line feed: tabs, carriage returns (so
+`\r\n`), and other control characters are refused. VeraHub refuses a comment that breaks these
+rules, and the call throws `UNEXPECTED`, so limit and clean the text field before you pass it.
+VeraHub stores the comment trimmed, and a blank one as none.
+`reportCouponCode(couponCodeId, comment)` reports by id; an id the user holds no code with throws
+`COUPON_CODE_NOT_FOUND`.
+
 ## Errors
 
 Calls throw `VeraHubException`; branch on its `kind` (`VeraHubException.Kind.NO_CONNECTION`, …),
@@ -232,7 +268,7 @@ which can gain new kinds in a minor version, so keep an `else` branch:
 
 Its `message` is for developers; show users your own words. An exception your token callback
 throws is rethrown unchanged, except a cancellation of its own (`UNEXPECTED`). A reveal that gives
-no code is a result, not an exception.
+no code is a result, not an exception, and so is a report that VeraHub did not store.
 
 A client whose user was deleted answers `USER_DELETED` until its token expires, within 60 minutes.
 The next token your backend issues for that `userId`, to this client or a new one, starts a new

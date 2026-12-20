@@ -6,10 +6,11 @@ import kotlin.time.Duration
  * What the client's calls throw. Branch on [kind]; show users your own words, not [message], which
  * is for developers.
  *
- * A reveal that does not give the user a coupon code is not an exception: it is a [RevealResult].
- * An exception thrown by your token callback is rethrown unchanged by the call that needed the
- * token, except a cancellation of its own, which is [Kind.UNEXPECTED]; the client calls the
- * callback again for a later call, and, after growing pauses, for its own background sends.
+ * A reveal that does not give the user a coupon code is not an exception: it is a [RevealResult];
+ * nor is a report of a coupon code that VeraHub did not store: it is a [CodeReportResult]. An
+ * exception thrown by your token callback is rethrown unchanged by the call that needed the token,
+ * except a cancellation of its own, which is [Kind.UNEXPECTED]; the client calls the callback again
+ * for a later call, and, after growing pauses, for its own background sends.
  */
 public class VeraHubException
 internal constructor(

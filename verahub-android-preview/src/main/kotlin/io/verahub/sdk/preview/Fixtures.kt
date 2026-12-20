@@ -4,6 +4,18 @@ package io.verahub.sdk.preview
 /** The shared fixtures, by their path below `fixtures/` without `.json`. */
 internal val fixtures: Map<String, String> =
   mapOf(
+    "problems/already-reported" to
+      """
+      {
+        "type": "/problems/already-reported",
+        "code": "already-reported",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "This coupon code was reported within the last 24 hours; nothing was stored.",
+        "nextReportAt": "2026-12-08T18:05:00.000Z"
+      }
+      """
+        .trimIndent(),
     "problems/body-charset-unsupported" to
       """
       {
@@ -31,6 +43,17 @@ internal val fixtures: Map<String, String> =
         "title": "Payload Too Large",
         "status": 413,
         "detail": "request entity too large"
+      }
+      """
+        .trimIndent(),
+    "problems/coupon-code-expired" to
+      """
+      {
+        "type": "/problems/coupon-code-expired",
+        "code": "coupon-code-expired",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "This coupon code has expired, so it cannot be reported."
       }
       """
         .trimIndent(),
@@ -221,6 +244,13 @@ internal val fixtures: Map<String, String> =
       }
       """
         .trimIndent(),
+    "requests/reportCouponCode" to
+      """
+      {
+        "comment": "The shop says the code is not valid."
+      }
+      """
+        .trimIndent(),
     "requests/revealCoupon" to
       """
       {
@@ -291,6 +321,9 @@ internal val fixtures: Map<String, String> =
               "height": 256
             }
           }
+        },
+        "codeReport": {
+          "allowed": true
         }
       }
       """
@@ -398,6 +431,9 @@ internal val fixtures: Map<String, String> =
                   "height": 256
                 }
               }
+            },
+            "codeReport": {
+              "allowed": true
             }
           }
         ]
@@ -509,6 +545,9 @@ internal val fixtures: Map<String, String> =
                   "height": 256
                 }
               }
+            },
+            "codeReport": {
+              "allowed": true
             }
           }
         ]
@@ -602,6 +641,17 @@ internal val fixtures: Map<String, String> =
       }
       """
         .trimIndent(),
+    "responses/reportCouponCode.201" to
+      """
+      {
+        "id": "019a9a41-5b20-7c83-8e1f-2d4b6c8a0f35",
+        "couponCodeId": "019a8f2e-7c41-7d30-9b5e-3f0c2a6d8e14",
+        "comment": "The shop says the code is not valid.",
+        "createdAt": "2026-12-07T18:05:00.000Z",
+        "nextReportAt": "2026-12-08T18:05:00.000Z"
+      }
+      """
+        .trimIndent(),
     "responses/revealCoupon.200" to
       """
       {
@@ -637,6 +687,9 @@ internal val fixtures: Map<String, String> =
               "height": 256
             }
           }
+        },
+        "codeReport": {
+          "allowed": true
         }
       }
       """
@@ -676,6 +729,9 @@ internal val fixtures: Map<String, String> =
               "height": 256
             }
           }
+        },
+        "codeReport": {
+          "allowed": true
         }
       }
       """

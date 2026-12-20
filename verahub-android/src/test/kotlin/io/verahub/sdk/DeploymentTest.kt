@@ -303,6 +303,33 @@ class DeploymentTest {
       whereBuilt("GET", "/v1/me/coupon-codes/{couponCodeId}") {
         for ((id, couponCode) in held) assertEquals(couponCode.code, client.couponCode(id).code)
       }
+      held.keys.minOrNull()?.let { reported ->
+        whereBuilt("POST", "/v1/me/coupon-codes/{couponCodeId}/reports") {
+          reportACode(client, reported)
+        }
+      }
     }
+  }
+
+  /**
+   * A report of a code the new user holds: stored once, then refused for 24 hours, which the coupon
+   * code shows. Dev and the sandbox store reports without notifying anyone.
+   */
+  private suspend fun reportACode(client: VeraHubClient, couponCodeId: String) {
+    val before = client.couponCode(couponCodeId)
+    assertEquals(true, before.codeReport?.isAllowed)
+    val result = client.reportCouponCode(before, "  SDK test run: the code works; please ignore.  ")
+    val report =
+      (result as? CodeReportResult.Reported)?.report
+        ?: fail("The first report of $couponCodeId answered $result")
+    assertEquals(couponCodeId, report.couponCodeId)
+    assertEquals("SDK test run: the code works; please ignore.", report.comment)
+    val after = client.couponCode(couponCodeId)
+    assertEquals(false, after.codeReport?.isAllowed)
+    assertEquals(report.nextReportAt, after.codeReport?.nextReportAt)
+    assertEquals(
+      CodeReportResult.AlreadyReported(report.nextReportAt),
+      client.reportCouponCode(couponCodeId),
+    )
   }
 }

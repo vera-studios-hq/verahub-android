@@ -78,7 +78,7 @@ public constructor(
     public val occurredAt: Instant,
   )
 
-  private val transport = PreviewTransport(reveal, latency, clock?.now() ?: Instant.now())
+  private val transport = PreviewTransport(reveal, latency) { clock?.now() ?: Instant.now() }
 
   /** The client to pass to your screens. */
   public val client: VeraHubClient =

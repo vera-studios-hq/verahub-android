@@ -3,6 +3,8 @@ package io.verahub.sdk.internal
 import io.verahub.sdk.Brand
 import io.verahub.sdk.CategorySummary
 import io.verahub.sdk.ClickOut
+import io.verahub.sdk.CodeReport
+import io.verahub.sdk.CodeReportState
 import io.verahub.sdk.Coupon
 import io.verahub.sdk.CouponCode
 import io.verahub.sdk.CouponCodeCoupon
@@ -117,8 +119,43 @@ internal object Wire {
           isListed = offer.bool("listed"),
           brand = brand(offer.obj("brand")),
         ),
+      // A `codeReport` this SDK version cannot read is left out, not the coupon code.
+      codeReport =
+        try {
+          json.objOrNull("codeReport")?.let(::codeReportState)
+        } catch (e: WireException) {
+          null
+        },
     )
   }
+
+  private fun codeReportState(json: JsonObject): CodeReportState =
+    CodeReportState(
+      isAllowed = json.bool("allowed"),
+      nextReportAt = json.instantOrNull("nextReportAt"),
+    )
+
+  fun codeReport(json: JsonObject): CodeReport =
+    CodeReport(
+      id = json.string("id"),
+      couponCodeId = json.string("couponCodeId"),
+      comment = json.stringOrNull("comment"),
+      createdAt = json.instant("createdAt"),
+      nextReportAt = json.instant("nextReportAt"),
+    )
+
+  /** The time the problem `already-reported` names, or `null` when it names none it can read. */
+  fun nextReportAt(problem: Problem): Instant? =
+    try {
+      problem.fields?.instantOrNull("nextReportAt")
+    } catch (e: WireException) {
+      null
+    }
+
+  fun reportCouponCode(comment: String?): String = buildJsonObject {
+    if (comment != null) put("comment", comment)
+  }
+    .toString()
 
   /** The detail is the offer itself with the user's coupon codes from it. */
   fun offerDetail(json: JsonObject, feed: FeedLoad?, log: Log): OfferDetail =

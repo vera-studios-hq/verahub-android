@@ -5,6 +5,24 @@ tag; its release notes link it. The VeraHub SDKs share major and minor versions:
 ([`verahub-ios`](https://github.com/vera-studios-hq/verahub-ios)) at the same minor version has
 the same features.
 
+## 0.3.0
+
+Users can report a coupon code that did not work at the brand's shop. Code written for 0.2.0
+compiles and behaves as before.
+
+- `reportCouponCode(couponCode, comment)` reports a coupon code, with the user's comment if they
+  wrote one, and `reportCouponCode(couponCodeId, comment)` by its id. It returns a
+  `CodeReportResult`: `Reported` with the report; `AlreadyReported` with `nextReportAt` for a code
+  reported in the last 24 hours, which stores nothing and is meant for a thank-you or "already
+  reported today", not an error message; `Expired` for an expired code; or `NotAllowed` for a
+  refusal this version does not know. A code the user does not hold throws
+  `COUPON_CODE_NOT_FOUND`. A comment holds up to 500 Unicode code points, with the line feed as
+  its only control character; VeraHub refuses others, which throws `UNEXPECTED`.
+- A `CouponCode` carries `codeReport`: whether it can be reported now (`isAllowed`) and, after a
+  report, when it can be reported again (`nextReportAt`).
+- The preview answers reports as a deployment does: once, then `AlreadyReported` for 24 hours,
+  and a comment VeraHub would refuse throws `UNEXPECTED`.
+
 ## 0.2.0
 
 The first release of the VeraHub SDK for Android, on Maven Central: `io.verahub:verahub-android`

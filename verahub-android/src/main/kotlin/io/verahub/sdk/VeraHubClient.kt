@@ -315,6 +315,64 @@ private constructor(
     return session.read(endpoint, json, Wire::couponCode)
   }
 
+  /**
+   * Reports that a coupon code did not work at the brand's shop, with the user's comment, if they
+   * wrote one. Someone at VeraHub follows the report up; the app gets no follow-up status.
+   *
+   * Offer it as a button at the code, disabled while [CouponCode.codeReport] is not allowed and
+   * hidden for expired codes, then thank the user. A code can be reported once in 24 hours: a
+   * further report is [CodeReportResult.AlreadyReported], not an error.
+   *
+   * @param couponCode The coupon code that did not work.
+   * @param comment What the user says about the code, as they typed it: at most 500 Unicode code
+   *   points (`comment.codePointCount(0, comment.length)`) as passed, with the line feed as its
+   *   only control character; tabs, carriage returns, and other control characters are refused.
+   *   VeraHub refuses a comment that breaks these rules, which throws
+   *   [VeraHubException.Kind.UNEXPECTED]. VeraHub stores it trimmed, and an empty or blank one as
+   *   none.
+   */
+  public suspend fun reportCouponCode(
+    couponCode: CouponCode,
+    comment: String? = null,
+  ): CodeReportResult = reportCouponCode(couponCode.id, comment)
+
+  /**
+   * Reports a coupon code by its id, such as one your app stored, as [reportCouponCode] does for a
+   * coupon code. An id the user holds no coupon code with throws
+   * [VeraHubException.Kind.COUPON_CODE_NOT_FOUND].
+   */
+  public suspend fun reportCouponCode(
+    couponCodeId: String,
+    comment: String? = null,
+  ): CodeReportResult {
+    val id =
+      Session.pathId(couponCodeId, VeraHubException.Kind.COUPON_CODE_NOT_FOUND, "coupon code")
+    val endpoint =
+      Endpoint.send("POST", "coupon-codes", id, "reports") { Wire.reportCouponCode(comment) }
+    val answer = session.jsonOrProblem(endpoint)
+    val json = answer.getOrElse { error ->
+      val problem = error as Problem
+      if (problem.status != 409) throw session.error(problem)
+      return when (problem.code) {
+        "coupon-code-expired" -> CodeReportResult.Expired
+        "already-reported" ->
+          CodeReportResult.AlreadyReported(
+            Wire.nextReportAt(problem)
+              ?: throw VeraHubException(
+                VeraHubException.Kind.UNEXPECTED,
+                "VeraHub answered already-reported without a readable nextReportAt.",
+                requestId = problem.requestId,
+                status = problem.status,
+                problemCode = problem.code,
+              ),
+          )
+        // A refusal this version does not know, as for reveals.
+        else -> CodeReportResult.NotAllowed
+      }
+    }
+    return CodeReportResult.Reported(session.read(endpoint, json.body, Wire::codeReport))
+  }
+
   // Consent and offer views
 
   /**
@@ -363,6 +421,6 @@ private constructor(
 
   public companion object {
     /** This SDK's version, as it names itself to VeraHub. */
-    public const val SDK_VERSION: String = "0.2.0"
+    public const val SDK_VERSION: String = "0.3.0"
   }
 }

@@ -7,7 +7,7 @@ What the SDK is: [README.md](README.md). This file covers how it is built.
 - The Gradle build sits at the root: the libraries `verahub-android` and `verahub-android-preview`,
   and `buildSrc` with the settings they share. `host-check/` is an app outside that build.
 - The Swift SDK is the public repository `vera-studios-hq/verahub-ios`; this SDK was ported from
-  it against the same fixtures. The TypeScript SDK will be `vera-studios-hq/verahub-js`.
+  it against the same fixtures. The TypeScript SDK is `vera-studios-hq/verahub-js`.
 - `spec/publisher.json`: the publisher spec the SDK is built against, copied from a deployment's
   public URL. `spec/source.json` names the VeraHub commit it came from, for maintainers only:
   publishers cannot open VeraHub's repository, so release notes link `spec/publisher.json` at the
@@ -20,8 +20,9 @@ What the SDK is: [README.md](README.md). This file covers how it is built.
 
 - `scripts/sync-spec <commit> [<spec URL>]` copies the spec, records the commit, and rewrites the
   fixtures and their copy in the preview module (`Fixtures.kt`). The default URL is the
-  development deployment, which serves the newest spec. `verahub-ios` syncs the same spec with
-  its own copy of the script; both repositories build a minor version against the same spec.
+  development deployment, which serves the newest spec. `verahub-ios` and `verahub-js` sync the
+  same spec with their own copies of the script; all three repositories build a minor version
+  against the same spec.
 - `scripts/fixtures --check` fails when the fixtures and the spec differ; CI runs it.
 - Build against what the spec states. A route the deployment has not built answers `501`; the
   tests against a deployment pass with a note for it only while the spec still documents that
@@ -29,20 +30,25 @@ What the SDK is: [README.md](README.md). This file covers how it is built.
 
 ## Rules for every SDK
 
-This section is the same in `verahub-ios` and `verahub-android`: a change of it, and a change of
-behaviour it describes, lands in both.
+This section is the same in `verahub-ios`, `verahub-android`, and `verahub-js`: a change of it, and
+a change of behaviour it describes, lands in all three.
 
 - Hand-written, with its own public types; the HTTP and JSON layer is internal, so it can be
   replaced without changing what apps see. Swift has no third-party dependency; Kotlin depends
   only on the standard library, kotlinx.coroutines, and kotlinx.serialization (its JSON tree, no
   compiler plugin), at the lowest versions it builds with, which `verahub-android` checks on the
-  published artifacts.
+  published artifacts. TypeScript has no dependency: React is an optional peer of its hooks entry
+  point alone, at the lowest major version the hooks work with; its core needs only `fetch`,
+  `AbortController`, and timers from the runtime, and reads browser-only APIs in one module,
+  which checks for each.
 - The Kotlin SDK needs Android 8.0 (API 26): its public types use `java.time` (`Instant`), which
   older Android has only when the app turns on core library desugaring. Lowering it means
   public types that do not need `java.time`.
 - Nothing on disk: no identifiers, events, or response cache. Storage would need publishers to be
   told first. Kotlin's `HttpURLConnection` cannot opt out of a `CookieHandler` the app installs
-  for the whole process; VeraHub's API sets no cookies.
+  for the whole process; VeraHub's API sets no cookies. TypeScript's requests send no cookies or
+  credentials and no referrer; no HTTP cache keeps an answer, as each says
+  `Cache-Control: no-store`.
 - The `VeraHub-Client` header carries exactly `sdk`, `os`, `app`, `build`, `device`, `locale`, and
   `tz`, as ASCII strings of at most 128 characters. A new value is announced to publishers before
   an SDK sends it.
@@ -60,17 +66,23 @@ behaviour it describes, lands in both.
   up to three attempts; `Retry-After` is honoured up to 10 seconds, and a longer one fails the
   call with the wait in the error's `retryAfter` (`VeraHubError`, `VeraHubException`; a reveal's
   can be up to 60 seconds); a `429` is the kind `rateLimited` (`RATE_LIMITED` in Kotlin).
+  `fetch` does not tell an offline device from a lost connection, so TypeScript retries every
+  failed request before it fails as `noConnection`.
 - Offer views: one second at least half visible, once per feed load and offer, only with
   analytics consent and after the consent was sent; never for an offer whose feed load the SDK
-  did not list itself, such as a detail opened with an app-passed `feedId`; `sentAt` is stamped
-  at each attempt. The queue is in memory, sent every 5 seconds, at 20 events, and when the app
+  did not list itself, such as a detail opened with an app-passed `feedId`. The TypeScript SDK
+  knows a feed load by its id, so a detail's offer opened with the `feedId` of a load it listed
+  counts too, and its coupons carry their `feedId` as a public field. `sentAt` is stamped at each
+  attempt. The queue is in memory, sent every 5 seconds, at 20 events, and when the app
   goes to the background; an event is dropped after 3 failed sends. The send when the app goes
   to the background runs in background time from Foundation's expiring activity
   (`ProcessInfo.performExpiringActivity`, so no UIKit), asked for only with views to send, and
   given back once: when the send is over, or when the time runs out, which cuts the send off and
   keeps its views queued. Android has no such grant without a dependency: the Kotlin SDK sends
   at once when the system reports the app's UI hidden (`onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`).
-  Views queued before analytics consent
+  The TypeScript SDK sends at once when the page becomes hidden (`visibilitychange`), with
+  requests that outlive the page (`keepalive`); without a document, as in React Native, it has
+  no such signal. Views queued before analytics consent
   was withdrawn never leave, also when it is given again, and views of a feed load more than 23
   hours old are not counted or sent (the API takes them for 24 hours).
 - Ids from outside (an offer id from a deep link) are one encoded path segment; an id no offer,
@@ -114,7 +126,8 @@ behaviour it describes, lands in both.
 - Semantic versioning, `0.x` while the API is in preview. The VeraHub SDKs share major and minor
   versions, so a version means the same features on every platform; patch versions run per
   platform. A minor version is released on any platform only once each of its features has landed
-  in every SDK that exists at that minor version (today `verahub-ios` and this repository).
+  in every SDK that exists at that minor version (today `verahub-ios`, this repository, and
+  `verahub-js`).
 - A new benefit kind lands in a minor version: it reaches only apps that state it, so apps
   compile and behave unchanged.
 - Tags are plain versions (`0.2.0`).

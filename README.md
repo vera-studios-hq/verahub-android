@@ -268,7 +268,7 @@ which can gain new kinds in a minor version, so keep an `else` branch:
 
 Its `message` is for developers; show users your own words. An exception your token callback
 throws is rethrown unchanged, except a cancellation of its own (`UNEXPECTED`). A reveal that gives
-no code is a result, not an exception, and so is a report of a code reported already or expired.
+no code is a result, not an exception, and so is a report that VeraHub did not store.
 
 A client whose user was deleted answers `USER_DELETED` until its token expires, within 60 minutes.
 The next token your backend issues for that `userId`, to this client or a new one, starts a new

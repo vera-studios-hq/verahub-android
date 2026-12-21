@@ -303,12 +303,18 @@ internal class PreviewTransport(
     if (couponCode["expired"]?.jsonPrimitive?.booleanOrNull == true) {
       return problem("coupon-code-expired")
     }
+    val refusal = (report as? VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport)?.refusal
     // A refusal this SDK version does not know, as a later API version could answer.
     if (
-      report == VeraHubPreviewServer.CodeReportBehaviour.Refused ||
-        report == VeraHubPreviewServer.CodeReportBehaviour.NotAllowed
+      report == VeraHubPreviewServer.CodeReportBehaviour.NotAllowed ||
+        refusal == VeraHubPreviewServer.CodeReportBehaviour.Refusal.NotAllowed
     ) {
       return 409 to unknownConflict
+    }
+    // The code expired after the screen loaded it, so it now shows as expired.
+    if (refusal == VeraHubPreviewServer.CodeReportBehaviour.Refusal.Expired) {
+      couponCodes[index] = expired(couponCode, clock())
+      return problem("coupon-code-expired")
     }
     val now = clock()
     val blocked =
@@ -365,16 +371,19 @@ internal class PreviewTransport(
   private fun heldAtStart(couponCode: JsonObject, at: Instant): JsonObject =
     when (report) {
       VeraHubPreviewServer.CodeReportBehaviour.Succeed,
-      VeraHubPreviewServer.CodeReportBehaviour.Refused -> couponCode
+      is VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport -> couponCode
       VeraHubPreviewServer.CodeReportBehaviour.NotAllowed ->
         couponCode.with("codeReport" to notAllowed)
-      VeraHubPreviewServer.CodeReportBehaviour.Expired ->
-        couponCode.with(
-          "expiresAt" to JsonPrimitive(format.format(at)),
-          "expired" to JsonPrimitive(true),
-          "codeReport" to notAllowed,
-        )
+      VeraHubPreviewServer.CodeReportBehaviour.Expired -> expired(couponCode, at)
     }
+
+  /** [couponCode] expired at [at], as a deployment shows an expired code: it cannot be reported. */
+  private fun expired(couponCode: JsonObject, at: Instant): JsonObject =
+    couponCode.with(
+      "expiresAt" to JsonPrimitive(format.format(at)),
+      "expired" to JsonPrimitive(true),
+      "codeReport" to notAllowed,
+    )
 
   /** [offer] with each coupon's waiting period ending at [nextRevealAt]. */
   private fun withShiftedCoupons(offer: JsonObject): JsonObject =

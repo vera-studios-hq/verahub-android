@@ -181,18 +181,92 @@ class PreviewTest {
 
   @Test
   fun aReportCanBeRefusedForAReasonTheSdkDoesNotKnow() =
-    previewTest(report = VeraHubPreviewServer.CodeReportBehaviour.Refused) { preview, _ ->
+    previewTest(
+      report =
+        VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport(
+          VeraHubPreviewServer.CodeReportBehaviour.Refusal.NotAllowed,
+        ),
+    ) { preview, _ ->
       val client = preview.client
       val held = client.couponCodes().loadNext().first()
       assertEquals(true, held.codeReport?.isAllowed)
       assertNull(held.codeReport?.nextReportAt)
+      val offer = client.offers().loadNext().first()
+      val fresh = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[1])).couponCode
+      assertEquals(true, fresh.codeReport?.isAllowed)
 
       assertEquals(CodeReportResult.NotAllowed, client.reportCouponCode(held, "Not valid."))
+      assertEquals(CodeReportResult.NotAllowed, client.reportCouponCode(fresh))
 
       // Nothing was stored, so the code still says it can be reported.
       assertEquals(true, client.couponCode(held.id).codeReport?.isAllowed)
       assertEquals(CodeReportResult.NotAllowed, client.reportCouponCode(held))
     }
+
+  @Test
+  fun aReportCanFindTheCodeExpiredSinceTheScreenLoadedIt() =
+    previewTest(
+      report =
+        VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport(
+          VeraHubPreviewServer.CodeReportBehaviour.Refusal.Expired,
+        ),
+    ) { preview, clock ->
+      val client = preview.client
+      val held = client.couponCodes().loadNext().first()
+      assertEquals(false, held.isExpired)
+      assertEquals(true, held.codeReport?.isAllowed)
+      val offer = client.offers().loadNext().first()
+      val fresh = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[1])).couponCode
+      assertEquals(false, fresh.isExpired)
+
+      assertEquals(CodeReportResult.Expired, client.reportCouponCode(held))
+
+      // The reported code now shows as expired; the other stays current until it is reported.
+      val after = client.couponCode(held.id)
+      assertTrue(after.isExpired)
+      assertTrue(assertNotNull(after.expiresAt) <= clock.now())
+      assertEquals(false, after.codeReport?.isAllowed)
+      assertNull(after.codeReport?.nextReportAt)
+      assertEquals(false, client.couponCode(fresh.id).isExpired)
+      assertEquals(CodeReportResult.Expired, client.reportCouponCode(held))
+      assertEquals(CodeReportResult.Expired, client.reportCouponCode(fresh))
+      // As on a deployment, the held code answers a reveal of its coupon, expired or not.
+      assertEquals(RevealResult.Revealed(after, created = false), client.reveal(offer.coupons[0]))
+    }
+
+  @Test
+  fun codeWrittenForThePreviousPreviewStillCompiles() = runTest {
+    // The public constructor's parameters by position, as 0.3 apps may pass them, with the
+    // report behaviour after them.
+    val kinds = setOf(BenefitKind.COUPON)
+    val consent = Consent(analytics = false, personalisation = false)
+    val previews =
+      listOf(
+        VeraHubPreviewServer(
+          kinds,
+          "preview-user",
+          consent,
+          VeraHubPreviewServer.RevealBehaviour.Succeed,
+          Duration.ZERO,
+        ),
+        VeraHubPreviewServer(
+          kinds,
+          "preview-user",
+          consent,
+          VeraHubPreviewServer.RevealBehaviour.Succeed,
+          Duration.ZERO,
+          VeraHubPreviewServer.CodeReportBehaviour.NotAllowed,
+        ),
+      )
+    try {
+      assertEquals(
+        listOf(true, false),
+        previews.map { it.client.couponCodes().loadNext().first().codeReport?.isAllowed },
+      )
+    } finally {
+      previews.forEach { it.client.signOut() }
+    }
+  }
 
   @Test
   fun codesCanBeShownAsNotAllowedToReport() =

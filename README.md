@@ -93,8 +93,8 @@ For reports, two behaviours show a state your report button reads before any rep
 `report = CodeReportBehaviour.NotAllowed` shows the user's codes as ones that cannot be reported
 (`codeReport?.isAllowed` is `false`, with no `nextReportAt`), and `CodeReportBehaviour.Expired`
 shows the codes the user holds at the start expired; a report of one answers
-`CodeReportResult.NotAllowed` or `CodeReportResult.Expired`, and a code revealed afterwards is
-current. A button you disable or hide for these never sends that report, so
+`CodeReportResult.NotAllowed` or `CodeReportResult.Expired`. A code revealed afterwards is
+current, and with `NotAllowed` it cannot be reported either. A button you disable or hide for these never sends that report, so
 `CodeReportBehaviour.RefusedAtReport(Refusal.NotAllowed)` and `RefusedAtReport(Refusal.Expired)`
 keep the codes reportable and answer a report with that result instead, as when VeraHub refuses a
 code after your screen loaded it; after `Refusal.Expired`, the reported code shows as expired

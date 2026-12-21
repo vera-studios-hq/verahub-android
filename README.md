@@ -82,12 +82,18 @@ VeraHubPreviewServer(
   reveal = VeraHubPreviewServer.RevealBehaviour.Unavailable(RevealUnavailableReason.SoldOut),
 )
 VeraHubPreviewServer(kinds, reveal = VeraHubPreviewServer.RevealBehaviour.RateLimited(30.seconds))
+VeraHubPreviewServer(kinds, report = VeraHubPreviewServer.CodeReportBehaviour.NotAllowed)
 ```
 
 (`seconds` is `kotlin.time.Duration.Companion.seconds`): the first answers every reveal of a
 coupon the user holds no code of as unavailable, the second refuses every reveal as too many in a
-short time ([Errors](#errors)). `latency` sets how long each answer takes, and `sentViews` lists
-the offer views the client has sent.
+short time ([Errors](#errors)). The third shows the user's codes as ones that cannot be reported
+(`codeReport?.isAllowed` is `false`, with no `nextReportAt`), and a report anyway answers
+`CodeReportResult.NotAllowed`; `CodeReportBehaviour.Expired` shows the codes the user holds at
+the start expired, and a report answers `CodeReportResult.Expired`; and
+`CodeReportBehaviour.Refused` keeps the codes reportable but refuses every report as `NotAllowed`.
+`latency` sets how long each answer takes, and `sentViews` lists the offer views the client has
+sent.
 
 ## Create the client for a signed-in user
 

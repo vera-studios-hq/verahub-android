@@ -135,7 +135,8 @@ a change of behaviour it describes, lands in all three.
 - Tags are plain versions (`0.2.0`).
 - The version is `verahub.version` in `gradle.properties`, which the artifacts carry, and
   `VeraHubClient.SDK_VERSION`, which the SDK names to VeraHub; a test keeps them equal.
-- A release: set both, add the section `## <version>` to `CHANGELOG.md`, merge, then run the Release
+- A release: set both, add the section `## <version>` to `CHANGELOG.md` (or rename its
+  `## Unreleased` section to the version), merge, then run the Release
   workflow on `main` with the version: first as a dry run, its default, then with the box unchecked;
   the run list and the approvals name it "Dry run" or "Release". It checks the version, the notes,
   that the tag is new, and that CI passed on the commit; builds both artifacts with sources and

@@ -30,6 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 internal class PreviewTransport(
   private val reveal: VeraHubPreviewServer.RevealBehaviour,
+  private val report: VeraHubPreviewServer.CodeReportBehaviour,
   private val latency: Duration,
   /** The client's time, which reports and their 24-hour window go by. */
   private val clock: () -> Instant,
@@ -55,11 +56,14 @@ internal class PreviewTransport(
       .jsonArray
       .map { code ->
         val held = code.jsonObject
-        withPreviewCode(
-          held.with(
-            "coupon" to shifted(held["coupon"]!!.jsonObject),
-            "expiresAt" to held["expiresAt"]?.let { JsonPrimitive(later) },
+        heldAtStart(
+          withPreviewCode(
+            held.with(
+              "coupon" to shifted(held["coupon"]!!.jsonObject),
+              "expiresAt" to held["expiresAt"]?.let { JsonPrimitive(later) },
+            ),
           ),
+          now,
         )
       }
       .toMutableList()
@@ -278,8 +282,14 @@ internal class PreviewTransport(
           ),
         ),
       )
-    couponCodes.add(0, code)
-    return 201 to code
+    val revealed =
+      if (report == VeraHubPreviewServer.CodeReportBehaviour.NotAllowed) {
+        code.with("codeReport" to notAllowed)
+      } else {
+        code
+      }
+    couponCodes.add(0, revealed)
+    return 201 to revealed
   }
 
   /**
@@ -292,6 +302,13 @@ internal class PreviewTransport(
     val couponCode = couponCodes[index]
     if (couponCode["expired"]?.jsonPrimitive?.booleanOrNull == true) {
       return problem("coupon-code-expired")
+    }
+    // A refusal this SDK version does not know, as a later API version could answer.
+    if (
+      report == VeraHubPreviewServer.CodeReportBehaviour.Refused ||
+        report == VeraHubPreviewServer.CodeReportBehaviour.NotAllowed
+    ) {
+      return 409 to unknownConflict
     }
     val now = clock()
     val blocked =
@@ -340,6 +357,25 @@ internal class PreviewTransport(
     }
   }
 
+  /**
+   * A code the user holds when the preview starts, as the preview's
+   * [VeraHubPreviewServer.CodeReportBehaviour] shows it: not allowed to report, or expired at [at],
+   * as a deployment shows an expired code.
+   */
+  private fun heldAtStart(couponCode: JsonObject, at: Instant): JsonObject =
+    when (report) {
+      VeraHubPreviewServer.CodeReportBehaviour.Succeed,
+      VeraHubPreviewServer.CodeReportBehaviour.Refused -> couponCode
+      VeraHubPreviewServer.CodeReportBehaviour.NotAllowed ->
+        couponCode.with("codeReport" to notAllowed)
+      VeraHubPreviewServer.CodeReportBehaviour.Expired ->
+        couponCode.with(
+          "expiresAt" to JsonPrimitive(format.format(at)),
+          "expired" to JsonPrimitive(true),
+          "codeReport" to notAllowed,
+        )
+    }
+
   /** [offer] with each coupon's waiting period ending at [nextRevealAt]. */
   private fun withShiftedCoupons(offer: JsonObject): JsonObject =
     offer.with("coupons" to JsonArray(offer["coupons"]!!.jsonArray.map { shifted(it.jsonObject) }))
@@ -363,7 +399,10 @@ internal class PreviewTransport(
     fun fixture(name: String): JsonObject =
       Json.parseToJsonElement(fixtures.getValue(name)).jsonObject
 
-    /** A refusal of a reveal with a code no SDK version knows yet. */
+    /** A coupon code's `codeReport` when it cannot be reported, with no time to try again. */
+    val notAllowed = JsonObject(mapOf("allowed" to JsonPrimitive(false)))
+
+    /** A refusal of a reveal or a report with a code no SDK version knows yet. */
     val unknownConflict =
       JsonObject(
         mapOf(

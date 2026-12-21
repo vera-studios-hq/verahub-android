@@ -5,6 +5,15 @@ tag; its release notes link it. The VeraHub SDKs share major and minor versions:
 ([`verahub-ios`](https://github.com/vera-studios-hq/verahub-ios)) at the same minor version has
 the same features.
 
+## Unreleased
+
+- The preview can show a code that cannot be reported, an expired code, and a refused report:
+  `VeraHubPreviewServer` takes `report`, a `CodeReportBehaviour`. `NotAllowed` shows the user's
+  codes as ones that cannot be reported, `Expired` shows the codes the user holds at the start
+  expired, and `RefusedAtReport(Refusal.NotAllowed)` or `RefusedAtReport(Refusal.Expired)` keeps
+  the codes reportable and answers a report with that result. Without the option, the preview
+  answers as before.
+
 ## 0.3.1
 
 - An answer from VeraHub that this SDK version cannot read is named in the log and in the

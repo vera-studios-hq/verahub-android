@@ -37,6 +37,7 @@ public constructor(
   consent: Consent,
   reveal: RevealBehaviour,
   latency: Duration,
+  report: CodeReportBehaviour,
   clock: SdkClock?,
   dispatcher: CoroutineDispatcher?,
 ) {
@@ -71,6 +72,55 @@ public constructor(
     public class RateLimited(public val retryAfter: Duration) : RevealBehaviour()
   }
 
+  /**
+   * What the user's coupon codes say about reporting them, and what a report answers, in the
+   * preview.
+   */
+  public sealed class CodeReportBehaviour {
+    /**
+     * As on a deployment: a code can be reported once, then answers
+     * [io.verahub.sdk.CodeReportResult.AlreadyReported] for 24 hours, with its
+     * [io.verahub.sdk.CouponCode.codeReport] showing when it can be reported again.
+     */
+    public object Succeed : CodeReportBehaviour()
+
+    /**
+     * The user's codes cannot be reported, for a reason this SDK version does not know: their
+     * [io.verahub.sdk.CouponCode.codeReport] is not allowed and has no `nextReportAt`, also for a
+     * code a reveal gives. A report anyway answers [io.verahub.sdk.CodeReportResult.NotAllowed].
+     */
+    public object NotAllowed : CodeReportBehaviour()
+
+    /**
+     * The codes the user holds when the preview starts have expired:
+     * [io.verahub.sdk.CouponCode.isExpired] is true, and a report answers
+     * [io.verahub.sdk.CodeReportResult.Expired]. A code a reveal gives is new, as on a deployment,
+     * which never gives an expired one.
+     */
+    public object Expired : CodeReportBehaviour()
+
+    /**
+     * The codes say they can be reported, but a report is refused with this [refusal], as when a
+     * code expires, or VeraHub stops allowing its report, after your screen loaded it. An app that
+     * disables or hides its report button for [NotAllowed] and [Expired] never sends a report
+     * there; this behaviour shows how it handles the result.
+     *
+     * [Refusal.Expired] expires only the code reported: it then shows as expired, the others stay
+     * current until they are reported. [Refusal.NotAllowed] stores nothing and leaves the code as
+     * it was.
+     */
+    public class RefusedAtReport(public val refusal: Refusal) : CodeReportBehaviour()
+
+    /** The result a report is refused with in [RefusedAtReport]. */
+    public sealed class Refusal {
+      /** [io.verahub.sdk.CodeReportResult.NotAllowed]: a reason this SDK version does not know. */
+      public data object NotAllowed : Refusal()
+
+      /** [io.verahub.sdk.CodeReportResult.Expired]. */
+      public data object Expired : Refusal()
+    }
+  }
+
   /** An offer view the client sent, as VeraHub would have received it. */
   public data class SentView(
     public val offerId: String,
@@ -78,7 +128,8 @@ public constructor(
     public val occurredAt: Instant,
   )
 
-  private val transport = PreviewTransport(reveal, latency) { clock?.now() ?: Instant.now() }
+  private val transport =
+    PreviewTransport(reveal, report, latency) { clock?.now() ?: Instant.now() }
 
   /** The client to pass to your screens. */
   public val client: VeraHubClient =
@@ -100,6 +151,7 @@ public constructor(
    * @param consent The consent the user has given.
    * @param reveal What a reveal answers.
    * @param latency How long each answer takes, to show your loading states.
+   * @param report What the user's codes say about reporting them, and what a report answers.
    */
   @OptIn(InternalVeraHubApi::class)
   public constructor(
@@ -108,7 +160,8 @@ public constructor(
     consent: Consent = Consent(analytics = true, personalisation = true),
     reveal: RevealBehaviour = RevealBehaviour.Succeed,
     latency: Duration = 300.milliseconds,
-  ) : this(benefitKinds, userId, consent, reveal, latency, null, null)
+    report: CodeReportBehaviour = CodeReportBehaviour.Succeed,
+  ) : this(benefitKinds, userId, consent, reveal, latency, report, null, null)
 
   /**
    * The offer views the client has sent so far: offers your app reported visible for a second.

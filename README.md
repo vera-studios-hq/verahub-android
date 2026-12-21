@@ -89,6 +89,17 @@ coupon the user holds no code of as unavailable, the second refuses every reveal
 short time ([Errors](#errors)). `latency` sets how long each answer takes, and `sentViews` lists
 the offer views the client has sent.
 
+For reports, two behaviours show a state your report button reads before any report:
+`report = CodeReportBehaviour.NotAllowed` shows the user's codes, also ones revealed later, as ones
+that cannot be reported (`codeReport?.isAllowed` is `false`, with no `nextReportAt`), and
+`CodeReportBehaviour.Expired` shows the codes the user holds at the start expired, while a code
+revealed afterwards is current; a report of one answers `CodeReportResult.NotAllowed` or
+`CodeReportResult.Expired`. A button you disable or hide for these never sends that report, so
+`CodeReportBehaviour.RefusedAtReport(Refusal.NotAllowed)` and `RefusedAtReport(Refusal.Expired)`
+keep the codes reportable and answer a report with that result instead, as when VeraHub refuses a
+code after your screen loaded it; after `Refusal.Expired`, the reported code shows as expired
+(`CodeReportBehaviour` and `Refusal` are nested in `VeraHubPreviewServer`).
+
 ## Create the client for a signed-in user
 
 Your app never holds a VeraHub API key. Your backend asks VeraHub for a user token with its key

@@ -135,18 +135,19 @@ a change of behaviour it describes, lands in all three.
 - Tags are plain versions (`0.2.0`).
 - The version is `verahub.version` in `gradle.properties`, which the artifacts carry, and
   `VeraHubClient.SDK_VERSION`, which the SDK names to VeraHub; a test keeps them equal.
-- A release: set both, add the section `## <version>` to `CHANGELOG.md`, merge, then run the Release
-  workflow on `main` with the version: first as a dry run, its default, then with the box unchecked;
-  the run list and the approvals name it "Dry run" or "Release". It checks the version, the notes,
-  that the tag is new, and that CI passed on the commit; builds both artifacts with sources and
-  javadoc; signs them and publishes them to Maven Central through Central Portal, refusing a version
-  that is there already from another build; then tags the version and publishes the release. Both
-  runs release `main` as it is when they start, so if `main` moved after the dry run (a Renovate
-  merge, say), run the dry run again before the release. A dry run signs and bundles the artifacts
-  with the release key (its fingerprint is checked), checks the Central Portal token and the release
-  app's key, takes an existing tag as a warning, and publishes, drafts, and tags nothing; it cannot
-  prove that the tag rulesets let the app tag. A version on Maven Central can never be changed or
-  deleted, so a broken one is followed by the next patch version.
+- A release: set both, add the section `## <version>` to `CHANGELOG.md` (or rename its
+  `## Unreleased` section to the version), merge, then run the Release workflow on `main` with the
+  version: first as a dry run, its default, then with the box unchecked; the run list and the
+  approvals name it "Dry run" or "Release". It checks the version, the notes, that the tag is new,
+  and that CI passed on the commit; builds both artifacts with sources and javadoc; signs them and
+  publishes them to Maven Central through Central Portal, refusing a version that is there already
+  from another build; then tags the version and publishes the release. Both runs release `main` as
+  it is when they start, so if `main` moved after the dry run (a Renovate merge, say), run the dry
+  run again before the release. A dry run signs and bundles the artifacts with the release key (its
+  fingerprint is checked), checks the Central Portal token and the release app's key, takes an
+  existing tag as a warning, and publishes, drafts, and tags nothing; it cannot prove that the tag
+  rulesets let the app tag. A version on Maven Central can never be changed or deleted, so a broken
+  one is followed by the next patch version.
 - A release's notes are the section of `CHANGELOG.md` headed by its tag (`## 0.2.0`), with
   wrapped lines joined (`scripts/release-notes <tag>`). They are written for publishers and never
   refer to VeraHub's repository (an issue, a pull request, a commit); the release workflow refuses

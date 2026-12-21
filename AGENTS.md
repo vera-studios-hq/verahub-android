@@ -173,10 +173,10 @@ a change of behaviour it describes, lands in all three.
     `MAVEN_SIGNING_KEY_PASSWORD`). Only the Release workflow's `publish` runs in it.
   The workflow releases only a commit whose CI run from its push to `main` passed, and waits for
   approval twice: before it publishes to Maven Central, and before it tags.
-- Tags: only the GitHub App `verahub-sdk-release` (installed on `verahub-ios` and this repository,
-  with contents write) may create one; it gets its token just before it tags. No one may move or
-  delete a tag. Releases are immutable: a published release's tag and assets never change, and a
-  version once released is never released again, also after deleting it.
+- Tags: only the GitHub App `verahub-sdk-release` (installed on `verahub-ios`, this repository, and
+  `verahub-js`, with contents write) may create one; it gets its token just before it tags. No one
+  may move or delete a tag. Releases are immutable: a published release's tag and assets never
+  change, and a version once released is never released again, also after deleting it.
 - A run drafts the release, tags, then publishes the draft. A run that failed before the tag
   leaves a draft to delete; one that failed after it leaves a tag that stays and a draft the
   operator publishes (`gh release edit <tag> --draft=false --verify-tag`). A release whose upload

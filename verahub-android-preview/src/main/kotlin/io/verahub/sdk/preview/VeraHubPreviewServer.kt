@@ -87,8 +87,8 @@ public constructor(
     /**
      * The user's codes cannot be reported, for a reason this SDK version does not know: their
      * [io.verahub.sdk.CouponCode.codeReport] is not allowed and has no `nextReportAt`, also for a
-     * code a reveal gives. A report of one that has not expired answers
-     * [io.verahub.sdk.CodeReportResult.NotAllowed] anyway.
+     * code a reveal gives. A report of a code that has not expired answers
+     * [io.verahub.sdk.CodeReportResult.NotAllowed].
      */
     public object NotAllowed : CodeReportBehaviour()
 

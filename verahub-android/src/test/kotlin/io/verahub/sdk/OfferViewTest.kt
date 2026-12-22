@@ -1,5 +1,6 @@
 package io.verahub.sdk
 
+import io.verahub.sdk.internal.LogSink
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,11 +18,13 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * A client whose offer lists are each a new feed load of two offers, on the test's virtual time.
  */
-class ViewHarness(
+internal class ViewHarness(
   private val scope: TestScope,
   consent: Consent = Consent(analytics = true, personalisation = false),
   val api: FakeApi = FakeApi(),
   token: TokenCallback = TokenCallback("t-1"),
+  userId: String = "u-1",
+  log: LogSink = LogLines(),
 ) {
   init {
     api.on("GET", "/v1/me/offers") {
@@ -36,7 +39,15 @@ class ViewHarness(
   }
 
   val clock = TestClock(scope)
-  val client: VeraHubClient = scope.makeClient(api, consent = consent, token = token, clock = clock)
+  val client: VeraHubClient =
+    scope.makeClient(
+      api,
+      userId = userId,
+      consent = consent,
+      token = token,
+      log = log,
+      clock = clock,
+    )
 
   suspend fun feed(): List<Offer> = client.offers().loadNext()
 

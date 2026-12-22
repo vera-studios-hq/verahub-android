@@ -224,12 +224,14 @@ internal class EventPipeline(
         when (val outcome = outcome(e)) {
           Outcome.Ignore -> {}
           is Outcome.Pause -> {
-            session.log.error { "Sending the consent failed; it is sent again later: $e" }
+            session.log.error {
+              "Sending the consent failed; it is sent again later: ${logName(e)}"
+            }
             synchronized(lock) { pause(outcome.retryAfter) }
           }
           Outcome.Stop -> {
             session.log.error {
-              "VeraHub refused the consent; it is sent again when it changes: $e"
+              "VeraHub refused the consent; it is sent again when it changes: ${logName(e)}"
             }
             synchronized(lock) { stop() }
           }
@@ -278,11 +280,13 @@ internal class EventPipeline(
                 before - queue.size
               }
             session.log.error {
-              "Sending ${batch.size} offer views failed${if (dropped > 0) "; dropped $dropped" else ""}: $e"
+              "Sending ${batch.size} offer views failed${if (dropped > 0) "; dropped $dropped" else ""}: ${logName(e)}"
             }
           }
           Outcome.Stop -> {
-            session.log.error { "VeraHub refused ${batch.size} offer views; no more are sent: $e" }
+            session.log.error {
+              "VeraHub refused ${batch.size} offer views; no more are sent: ${logName(e)}"
+            }
             synchronized(lock) { stop() }
           }
         }
@@ -310,6 +314,14 @@ internal class EventPipeline(
     stopped = true
     queue.clear()
   }
+
+  /**
+   * How the log names a failed send's error. The token callback's own is named by its type only:
+   * its text can hold the `userId` the callback was given, or a token.
+   */
+  private fun logName(error: Throwable): String =
+    if (error is Problem || error is VeraHubException) "$error"
+    else "the token callback threw ${error.javaClass.name}"
 
   private fun outcome(error: Throwable): Outcome =
     when (error) {

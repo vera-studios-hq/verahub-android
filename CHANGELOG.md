@@ -13,6 +13,11 @@ the same features.
   expired, and `RefusedAtReport(Refusal.NotAllowed)` or `RefusedAtReport(Refusal.Expired)` keeps
   the codes reportable and answers a report with that result. Without the option, the preview
   answers as before.
+- When your token callback fails during one of the client's own sends, the log names the type of its
+  error only, no longer its text, which could hold the `userId` or a token. Your own calls still
+  throw it unchanged.
+- A consent or offer views send that VeraHub refused is logged with the answer's status, problem
+  code, and request id, as in the Swift and TypeScript SDKs.
 
 ## 0.3.1
 

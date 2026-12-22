@@ -37,7 +37,8 @@ private constructor(
 }
 
 /**
- * How much the SDK writes to Logcat, under the tag `VeraHub`. Logs never contain a token or a code.
+ * How much the SDK writes to Logcat, under the tag `VeraHub`. Logs never contain a token, a code, a
+ * report's comment, or the `userId`.
  */
 public enum class VeraHubLogLevel {
   OFF,

@@ -19,8 +19,8 @@ repositories; add the SDK to your app:
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-  implementation("io.verahub:verahub-android:0.3.1")
-  debugImplementation("io.verahub:verahub-android-preview:0.3.1")
+  implementation("io.verahub:verahub-android:0.4.0")
+  debugImplementation("io.verahub:verahub-android-preview:0.4.0")
 }
 ```
 
@@ -315,8 +315,8 @@ you release.
 ## Versions
 
 The SDK uses semantic versioning, and its releases are tagged `x.y.z`. The VeraHub SDKs share
-major and minor versions: the Swift SDK at the same minor version has the same features, while
-patch versions are each SDK's own. Each release was built against the publisher API
+major and minor versions: the Swift and TypeScript SDKs at the same minor version have the same
+features, while patch versions are each SDK's own. Each release was built against the publisher API
 specification in [`spec/publisher.json`](spec/publisher.json) at its tag, which its release notes
 link.
 

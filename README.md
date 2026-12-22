@@ -291,8 +291,9 @@ short time the kind is `RATE_LIMITED` and the wait can be up to a minute, so tel
 they can try again.
 
 To see what the SDK does, pass `logLevel = VeraHubLogLevel.INFO` (or `DEBUG`) and filter Logcat
-for the tag `VeraHub`. Logs never contain a token or a code; they name each request by its path,
-offer and coupon code ids included, so keep logging off in the app you release.
+for the tag `VeraHub`. Logs never contain a token, a code, a report's comment, or the `userId`; they
+name each request by its path, offer and coupon code ids included, so keep logging off in the app
+you release.
 
 ## Versions
 

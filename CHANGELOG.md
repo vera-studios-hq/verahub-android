@@ -7,6 +7,11 @@ the same features.
 
 ## Unreleased
 
+- A report's comment is sent as VeraHub takes it: line breaks as line feeds, any other control
+  character as a space, and the first 500 Unicode code points. Such a comment threw `UNEXPECTED`
+  before, also in the preview. Your own cleaning still works, and you can drop it.
+- The preview's images load: each is a placeholder in the size VeraHub serves, as a data URL. The
+  URLs of before did not resolve. Coil loads data URLs from 3.1, Glide too.
 - The preview has more sample data: four offers across categories, one without a subline and a wide
   logo, category counts that match them, a coupon whose new code comes with a `nextRevealAt`, and an
   expired coupon code. Every sample offer opens, and every sample coupon can be revealed. The first

@@ -10,7 +10,9 @@ import io.verahub.sdk.RevealResult
 import io.verahub.sdk.RevealUnavailableReason
 import io.verahub.sdk.VeraHubException
 import io.verahub.sdk.internal.SdkClock
+import java.nio.ByteBuffer
 import java.time.Instant
+import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -178,6 +180,25 @@ class PreviewTest {
   }
 
   @Test
+  fun everyImageLoadsWithoutANetworkInTheSizeItStates() = previewTest { preview, _ ->
+    val offers = preview.client.offers().loadNext()
+    val brands =
+      offers.map { it.brand } + preview.client.couponCodes().loadNext().map { it.offer.brand }
+    val images =
+      offers.flatMap { listOf(it.images.wide, it.images.square, it.images.tall) } +
+        brands.flatMap { listOfNotNull(it.logo, it.logoWide) }
+    assertTrue(images.size > 20)
+    for (image in images) {
+      val prefix = "data:image/png;base64,"
+      assertTrue(image.url.startsWith(prefix))
+      // A PNG's header: its signature, then the width and height at bytes 16 and 20.
+      val png = ByteBuffer.wrap(Base64.getDecoder().decode(image.url.removePrefix(prefix)))
+      assertEquals(0x89504E47.toInt(), png.getInt(0))
+      assertEquals(listOf(image.width, image.height), listOf(png.getInt(16), png.getInt(20)))
+    }
+  }
+
+  @Test
   fun aCodeCanBeReportedOnceADayAsOnADeployment() = previewTest { preview, _ ->
     val client = preview.client
     val held = client.couponCodes().loadNext().first()
@@ -201,21 +222,6 @@ class PreviewTest {
     val revealed = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[1])).couponCode
     assertEquals(true, revealed.codeReport?.isAllowed)
     assertIs<CodeReportResult.Reported>(client.reportCouponCode(revealed.id))
-    // A comment VeraHub refuses fails before the coupon code is looked up, as on a deployment:
-    // 501 code points as sent, though 500 after trimming; a tab; a carriage return.
-    for (comment in listOf("😀".repeat(500) + " ", "a\tb", "line\r\n")) {
-      try {
-        client.reportCouponCode("nope", comment)
-        fail("Expected the comment to be refused")
-      } catch (e: VeraHubException) {
-        assertEquals(VeraHubException.Kind.UNEXPECTED, e.kind)
-        assertEquals(400, e.status)
-      }
-    }
-    val other = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[0])).couponCode
-    assertIs<CodeReportResult.AlreadyReported>(
-      client.reportCouponCode(other, "😀".repeat(499) + "\n"),
-    )
     try {
       client.reportCouponCode("nope")
       fail("Expected COUPON_CODE_NOT_FOUND")

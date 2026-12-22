@@ -180,14 +180,8 @@ internal class PreviewTransport(
         revealCoupon(couponId)
       }
       "POST coupon-codes/*/reports" -> {
-        // As the API checks it, before the coupon code: a string of at most 500 code points as
-        // sent, whose only control character is the line feed.
-        val comment = body?.get("comment")
-        val text = (comment as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (comment != null && (text == null || !isValidComment(text))) {
-          return problem("request-invalid")
-        }
-        reportCouponCode(id, text)
+        // The client sends only a comment VeraHub takes.
+        reportCouponCode(id, (body?.get("comment") as? JsonPrimitive)?.content)
       }
       "PUT consent" -> {
         val analytics = (body?.get("analytics") as? JsonPrimitive)?.booleanOrNull
@@ -470,10 +464,6 @@ internal class PreviewTransport(
       val code = "PREVIEW-" + (1..4).map { letters.random() }.joinToString("")
       return couponCode.with("code" to JsonPrimitive(code))
     }
-
-    fun isValidComment(comment: String): Boolean =
-      comment.codePointCount(0, comment.length) <= 500 &&
-        comment.none { it != '\n' && (it in '\u0000'..'\u001F' || it in '\u007F'..'\u009F') }
 
     fun decode(text: String): String = java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
   }

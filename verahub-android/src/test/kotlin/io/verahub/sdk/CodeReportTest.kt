@@ -32,6 +32,27 @@ class CodeReportTest : ApiTest() {
     client.signOut()
   }
 
+  // The fake API refuses a body the spec does not take, so each of these is one VeraHub stores.
+  @Test
+  fun aCommentIsSentAsVeraHubTakesIt() = runClientTest {
+    val sentFor =
+      mapOf(
+        "a\r\nb\rc\nd" to "a\nb\nc\nd",
+        "a\tb\u0000c\u007Fd\u0085e" to "a b c d e",
+        "😀".repeat(499) + "\r\nend" to "😀".repeat(499) + "\n",
+        "😀".repeat(498) + "\u00A0\n" to "😀".repeat(498) + "\u00A0\n",
+      )
+    val api = FakeApi()
+    api.on("POST", reportsPath, Answer(201, fixture("responses/reportCouponCode.201")))
+    val client = makeClient(api)
+    for (typed in sentFor.keys) client.reportCouponCode(couponCodeId, typed)
+    assertEquals(
+      sentFor.values.map { buildJsonObject { put("comment", it) } },
+      api.received("POST", reportsPath).map { it.bodyJson },
+    )
+    client.signOut()
+  }
+
   @Test
   fun aReportWithoutACommentSendsAnEmptyObject() = runClientTest {
     val api = FakeApi()

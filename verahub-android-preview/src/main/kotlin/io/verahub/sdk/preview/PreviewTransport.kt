@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -236,14 +237,12 @@ internal class PreviewTransport(
       } ?: return problem("coupon-not-found")
     // The reveal limit counts before anything else, as on a deployment.
     if (reveal is VeraHubPreviewServer.RevealBehaviour.RateLimited) return problem("rate-limited")
-    // As the API answers: a code the user holds blocks a new one, held for good or the latest while
-    // they wait for a new one (the sample's waiting period is taken as running), whatever has
-    // happened to the coupon since.
-    couponCodes
-      .firstOrNull { it["coupon"]!!.jsonObject["id"]?.jsonPrimitive?.content == couponId }
-      ?.let {
-        return 200 to it
-      }
+    // As the API answers: the code the user holds of the coupon, whatever has happened to the
+    // coupon since, unless a reveal gives them a new one, as for the sample's expired code.
+    val held = couponCodes.firstOrNull { it["coupon"]!!.jsonObject["id"] == coupon["id"] }
+    if (held != null && !held["coupon"]!!.jsonObject["revealsNewCode"]!!.jsonPrimitive.boolean) {
+      return 200 to held
+    }
     when (reveal) {
       is VeraHubPreviewServer.RevealBehaviour.Unavailable ->
         return when (reveal.reason) {
@@ -256,10 +255,18 @@ internal class PreviewTransport(
       is VeraHubPreviewServer.RevealBehaviour.RateLimited,
       VeraHubPreviewServer.RevealBehaviour.Succeed -> {}
     }
-    // A new code is the user's for good, except of the coupon the sample's reveal is of: that one
-    // gives another code after a waiting period.
+    // A new code is the user's for good, except of a coupon that gives another one after a waiting
+    // period: the one the sample's reveal is of, and one that gave the user a code before.
     val sample = fixture("responses/revealCoupon.201")["coupon"]!!.jsonObject
-    val waits = sample["nextRevealAt"]?.takeIf { sample["id"] == coupon["id"] }
+    val waits = JsonPrimitive(nextRevealAt).takeIf { sample["id"] == coupon["id"] || held != null }
+    val source =
+      shifted(
+        coupon.with(
+          "clickOut" to null,
+          "nextRevealAt" to waits,
+          "revealsNewCode" to JsonPrimitive(false),
+        ),
+      )
     val code =
       withPreviewCode(
         JsonObject(
@@ -270,7 +277,7 @@ internal class PreviewTransport(
             "expiresAt" to JsonPrimitive(later),
             "expired" to JsonPrimitive(false),
             "clickOut" to coupon["clickOut"]!!,
-            "coupon" to shifted(coupon.with("clickOut" to null, "nextRevealAt" to waits)),
+            "coupon" to source,
             "offer" to
               JsonObject(
                 mapOf(
@@ -289,6 +296,10 @@ internal class PreviewTransport(
       } else {
         code
       }
+    // Every code of a coupon says the same about the coupon.
+    couponCodes.replaceAll {
+      if (it["coupon"]!!.jsonObject["id"] == coupon["id"]) it.with("coupon" to source) else it
+    }
     couponCodes.add(0, revealed)
     return 201 to revealed
   }
@@ -388,8 +399,8 @@ internal class PreviewTransport(
     )
 
   /**
-   * [offer] as it stands for the user: a coupon they hold a code of waits until its `nextRevealAt`,
-   * one they hold none of answers at once.
+   * [offer] as it stands for the user: a coupon they hold a code of says what the code's coupon
+   * says about a new one, and one they hold none of gives them their first.
    */
   private fun offerNow(offer: JsonObject): JsonObject =
     offer.with(
@@ -399,7 +410,12 @@ internal class PreviewTransport(
             val coupon = entry.jsonObject
             val held =
               couponCodes.map { it["coupon"]!!.jsonObject }.firstOrNull { it["id"] == coupon["id"] }
-            shifted(coupon.with("nextRevealAt" to held?.get("nextRevealAt")))
+            shifted(
+              coupon.with(
+                "nextRevealAt" to held?.get("nextRevealAt"),
+                "revealsNewCode" to (held?.get("revealsNewCode") ?: JsonPrimitive(true)),
+              ),
+            )
           },
         ),
     )

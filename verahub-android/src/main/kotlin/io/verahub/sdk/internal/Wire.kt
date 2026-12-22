@@ -47,6 +47,14 @@ internal object Wire {
         },
     )
 
+  /**
+   * A coupon's `revealsNewCode`. A VeraHub that does not state it yet answers as in 0.3: whatever
+   * is not waiting may give a new code.
+   */
+  private fun revealsNewCode(coupon: JsonObject): Boolean =
+    if (coupon.field("revealsNewCode") != null) coupon.bool("revealsNewCode")
+    else coupon.instantOrNull("nextRevealAt") == null
+
   private fun coupon(json: JsonObject, feed: FeedLoad?): Coupon =
     Coupon(
       id = json.string("id"),
@@ -56,6 +64,7 @@ internal object Wire {
       endsAt = json.instantOrNull("endsAt"),
       nextRevealAt = json.instantOrNull("nextRevealAt"),
       clickOut = clickOut(json.obj("clickOut")),
+      revealsNewCode = revealsNewCode(json),
       feed = feed,
     )
 
@@ -112,6 +121,7 @@ internal object Wire {
           conditions = coupon.stringOrNull("conditions"),
           endsAt = coupon.instantOrNull("endsAt"),
           nextRevealAt = coupon.instantOrNull("nextRevealAt"),
+          revealsNewCode = revealsNewCode(coupon),
         ),
       offer =
         CouponCodeOffer(

@@ -138,14 +138,51 @@ class PreviewTest {
   }
 
   @Test
-  fun theSampleHasAnExpiredCodeWhichItsCouponStillAnswers() = previewTest { preview, _ ->
+  fun theSampleHasAnExpiredCodeWhoseCouponGivesANewOneOnce() = previewTest { preview, _ ->
     val client = preview.client
     val expired = client.couponCodes().loadNext()[1]
     assertTrue(expired.isExpired)
     assertTrue(assertNotNull(expired.expiresAt) < Instant.now())
     assertEquals(false, expired.codeReport?.isAllowed)
-    assertEquals(RevealResult.Revealed(expired, created = false), client.reveal(expired.coupon.id))
     assertEquals(CodeReportResult.Expired, client.reportCouponCode(expired))
+    assertNull(expired.coupon.nextRevealAt)
+    assertTrue(expired.coupon.revealsNewCode)
+
+    val next = assertIs<RevealResult.Revealed>(client.reveal(expired.coupon.id))
+    assertTrue(next.created)
+    assertFalse(next.couponCode.isExpired)
+    assertFalse(next.couponCode.coupon.revealsNewCode)
+    assertTrue(assertNotNull(next.couponCode.coupon.nextRevealAt) > Instant.now())
+    val detail = client.offerDetail(expired.offer.id)
+    assertEquals(listOf(next.couponCode.id, expired.id), detail.couponCodes.map { it.id })
+    assertEquals(next.couponCode.coupon, detail.couponCodes[1].coupon)
+    assertEquals(next.couponCode.coupon.nextRevealAt, detail.offer.coupons[0].nextRevealAt)
+    assertFalse(detail.offer.coupons[0].revealsNewCode)
+    assertEquals(
+      RevealResult.Revealed(next.couponCode, created = false),
+      client.reveal(expired.coupon.id),
+    )
+  }
+
+  @Test
+  fun theSampleSaysBeforeARevealWhetherItGivesANewCode() = previewTest { preview, _ ->
+    val client = preview.client
+    val coupons = client.offers().loadNext().flatMap { it.coupons }
+    // Held with a waiting period; not held; not held; held and expired, with a new one ready; not
+    // held.
+    assertEquals(listOf(false, true, true, true, true), coupons.map { it.revealsNewCode })
+    assertEquals(
+      listOf(true, false, false, false, false),
+      coupons.map { it.nextRevealAt != null },
+    )
+    for (coupon in coupons) {
+      val result = assertIs<RevealResult.Revealed>(client.reveal(coupon))
+      assertEquals(coupon.revealsNewCode, result.created)
+    }
+    // Now each is held: for good, or until its waiting period ends.
+    val held = client.offers().loadNext().flatMap { it.coupons }
+    assertTrue(held.none { it.revealsNewCode })
+    assertEquals(listOf(true, false, true, true, false), held.map { it.nextRevealAt != null })
   }
 
   @Test

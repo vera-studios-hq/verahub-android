@@ -101,12 +101,20 @@ internal constructor(
   /** When it can no longer be revealed; `null` while no end is set. */
   public val endsAt: Instant?,
   /**
-   * While the user waits for a new code, when they can get one; `null` when a reveal answers at
-   * once. Their latest code is among the offer detail's [OfferDetail.couponCodes].
+   * While the user waits for a new code, when they can get one; `null` when they do not wait,
+   * whether or not there is a new code for them ([revealsNewCode]). Their latest code is among the
+   * offer detail's [OfferDetail.couponCodes].
    */
   public val nextRevealAt: Instant?,
   /** Where a tap leads. */
   public val clickOut: ClickOut,
+  /**
+   * Whether a reveal gives the user a new code now, their first one included: offer it then. When
+   * `false`, [nextRevealAt] says when it will, if they wait for one; without it, show the code they
+   * hold. It is as of when the offer was loaded: load it again once [nextRevealAt] has passed. A
+   * reveal can still answer that the coupon is unavailable.
+   */
+  public val revealsNewCode: Boolean,
   /** The feed load of the offer it came with, which its reveal names. */
   internal val feed: FeedLoad?,
 )
@@ -134,7 +142,8 @@ internal constructor(
   public val categories: List<OfferCategory>,
   /**
    * Every coupon the user can get from the offer, in VeraHub's order; empty unless the client
-   * states [BenefitKind.COUPON].
+   * states [BenefitKind.COUPON]. An offer's detail also keeps a coupon the user holds an unexpired
+   * code of that is sold out or not available to your app right now.
    */
   public val coupons: List<Coupon>,
   /** The feed load the offer was listed in, which its views and its detail name. */
@@ -262,7 +271,10 @@ internal constructor(
 /** The coupon a coupon code came from. */
 public data class CouponCodeCoupon
 internal constructor(
-  /** The coupon's id; pass it to [VeraHubClient.reveal] for a new code after [nextRevealAt]. */
+  /**
+   * The coupon's id; pass it to [VeraHubClient.reveal] for a new code when [revealsNewCode] is
+   * `true`.
+   */
   public val id: String,
   /** Up to 60 characters. */
   public val title: String,
@@ -274,13 +286,21 @@ internal constructor(
   public val endsAt: Instant?,
   /** While the user waits for a new code, when they can get one. */
   public val nextRevealAt: Instant?,
+  /**
+   * Whether a reveal of the coupon gives the user a new code now, as [Coupon.revealsNewCode]. Every
+   * code the user holds of one coupon says the same: offer a new one once per coupon.
+   */
+  public val revealsNewCode: Boolean,
 )
 
 /** The offer a coupon code came from. */
 public data class CouponCodeOffer
 internal constructor(
   public val id: String,
-  /** Whether the offer is listed for the user now, so its detail can be opened. */
+  /**
+   * Whether the offer's detail can be opened for the user now. It does not say that a coupon of the
+   * offer can still be had.
+   */
   public val isListed: Boolean,
   public val brand: Brand,
 )

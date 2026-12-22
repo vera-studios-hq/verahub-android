@@ -165,6 +165,17 @@ public constructor(
     report: CodeReportBehaviour = CodeReportBehaviour.Succeed,
   ) : this(benefitKinds, userId, consent, reveal, latency, report, null, null)
 
+  /** The constructor of 0.3, which code compiled against it calls. */
+  @OptIn(InternalVeraHubApi::class)
+  @Deprecated("Kept for code compiled against 0.3.", level = DeprecationLevel.HIDDEN)
+  public constructor(
+    benefitKinds: Set<BenefitKind>,
+    userId: String = "preview-user",
+    consent: Consent = Consent(analytics = true, personalisation = true),
+    reveal: RevealBehaviour = RevealBehaviour.Succeed,
+    latency: Duration = 300.milliseconds,
+  ) : this(benefitKinds, userId, consent, reveal, latency, CodeReportBehaviour.Succeed, null, null)
+
   /**
    * The offer views the client has sent so far: offers your app reported visible for a second.
    *

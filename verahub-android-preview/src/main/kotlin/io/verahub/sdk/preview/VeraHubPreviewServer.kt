@@ -45,16 +45,16 @@ public constructor(
   /** What a reveal answers in the preview. */
   public sealed class RevealBehaviour {
     /**
-     * A coupon the user holds no code of gives them a new one:
-     * [io.verahub.sdk.RevealResult.Revealed] with `created` true. One they hold a code of answers
-     * as a deployment does: that code, with `created` false, as for the sample's coupon whose
-     * waiting period runs.
+     * A coupon whose `revealsNewCode` is true gives the user a new code:
+     * [io.verahub.sdk.RevealResult.Revealed] with `created` true. Any other answers, as a
+     * deployment does, the code the user holds, with `created` false, such as the first sample
+     * offer's first coupon, whose waiting period runs.
      */
     public object Succeed : RevealBehaviour()
 
     /**
-     * Every reveal of a coupon the user holds no code of answers as if the coupon were unavailable
-     * for this [reason]; one they hold a code of answers that code, as on a deployment.
+     * Every reveal that would give a new code is refused for this [reason], as when the coupon ran
+     * out after your screen loaded it; any other answers the code the user holds.
      * [RevealUnavailableReason.Other] answers a refusal this SDK version does not know.
      */
     public class Unavailable(public val reason: RevealUnavailableReason) : RevealBehaviour()

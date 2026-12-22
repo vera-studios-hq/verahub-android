@@ -7,7 +7,10 @@ internal fun interface LogSink {
   fun write(level: VeraHubLogLevel, text: String)
 }
 
-/** The SDK's log, off by default. It never contains a token or a code. */
+/**
+ * The SDK's log, off by default. It never contains a token, a code, a report's comment, or the
+ * `userId`.
+ */
 internal class Log(private val level: VeraHubLogLevel, private val sink: LogSink) {
   fun error(message: () -> String) = write(VeraHubLogLevel.ERROR, message)
 

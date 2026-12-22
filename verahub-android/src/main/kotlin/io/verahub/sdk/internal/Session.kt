@@ -68,7 +68,10 @@ internal class Problem(
   val retryAfter: Long?,
   /** The problem's JSON, for a call that reads a problem's extension. */
   val fields: JsonObject? = null,
-) : Exception("HTTP $status ${code ?: ""}")
+) : Exception() {
+  /** How a log names the problem: its status, code, and request id, never its body or [detail]. */
+  override fun toString(): String = "HTTP $status ${code ?: "-"} [request ${requestId ?: "-"}]"
+}
 
 /** A successful answer's status and JSON object. */
 internal class Answer(val status: Int, val body: JsonObject)
@@ -365,7 +368,7 @@ internal class Session(
     fun backoff(attempt: Int): Double = if (attempt == 1) 0.5 else 1.5
 
     /**
-     * An id as a request names it in its path: 1 to 64 characters and not `.` or `..`, so an id
+     * An id as a request names it in its path: 1 to 64 code points and not `.` or `..`, so an id
      * from a deep link reaches no other route. Any other fails with [notFound] without a request;
      * [what] names the resource in the message, such as "offer".
      */
@@ -374,7 +377,7 @@ internal class Session(
       return bodyId(id, notFound, what)
     }
 
-    /** An id as a request names it in its body: 1 to 64 characters, or [notFound] without one. */
+    /** An id as a request names it in its body: 1 to 64 code points, or [notFound] without one. */
     fun bodyId(id: String, notFound: Kind, what: String): String {
       if (id.codePointCount(0, id.length) !in 1..64) throw notFound(id, notFound, what)
       return id

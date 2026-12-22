@@ -562,6 +562,27 @@ class IdTest : ApiTest() {
   }
 
   @Test
+  fun anIdsLengthIsCountedInCodePoints() = runClientTest {
+    // Each is one grapheme: a letter with combining marks. The spec's `maxLength` counts code
+    // points.
+    val longest = "o" + "\u0301".repeat(63)
+    val api = FakeApi()
+    api.on("GET", "/v1/me/offers/$longest", Answer.ok("responses/getOffer.200"))
+    val client = makeClient(api)
+
+    client.offerDetail(longest)
+    val error = veraHubException { client.offerDetail(longest + "\u0301") }
+
+    assertEquals(VeraHubException.Kind.OFFER_NOT_FOUND, error.kind)
+    // The message quotes the id's first 64 code points only.
+    assertEquals(63, error.message.count { it == '\u0301' })
+    assertEquals(
+      listOf("/v1/me/offers/o" + "%CC%81".repeat(63)),
+      api.received.map { it.rawPath }.filter { it != "/v1/me/consent" },
+    )
+  }
+
+  @Test
   fun anIdIsOnePathSegment() = runClientTest {
     val api = FakeApi()
     val client = makeClient(api)

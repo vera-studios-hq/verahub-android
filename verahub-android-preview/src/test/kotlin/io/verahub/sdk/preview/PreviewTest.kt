@@ -179,6 +179,37 @@ class PreviewTest {
     assertEquals(2, client.offerDetail(offer).couponCodes.size)
   }
 
+  // `VeraHubPreviewServer(kinds)` and one with every argument, as 0.3.0 and 0.3.1 compiled them.
+  @Test
+  fun codeCompiledAgainst03CreatesAPreview() {
+    val marker = Class.forName("kotlin.jvm.internal.DefaultConstructorMarker")
+    val server = VeraHubPreviewServer::class.java
+    val parameters =
+      arrayOf(
+        Set::class.java,
+        String::class.java,
+        Consent::class.java,
+        VeraHubPreviewServer.RevealBehaviour::class.java,
+        Long::class.java,
+      )
+    val kinds = setOf(BenefitKind.COUPON)
+    val withDefaults =
+      server
+        .getConstructor(*parameters, Int::class.java, marker)
+        .newInstance(kinds, null, null, null, 0L, 0b11110, null)
+    assertEquals("preview-user", withDefaults.client.userId)
+    withDefaults.client.signOut()
+
+    val consent = Consent(analytics = false, personalisation = false)
+    val succeed = VeraHubPreviewServer.RevealBehaviour.Succeed
+    val withAll =
+      server
+        .getConstructor(*parameters, marker)
+        .newInstance(kinds, "user-1", consent, succeed, 0L, null)
+    assertEquals("user-1", withAll.client.userId)
+    withAll.client.signOut()
+  }
+
   @Test
   fun everyImageLoadsWithoutANetworkInTheSizeItStates() = previewTest { preview, _ ->
     val offers = preview.client.offers().loadNext()

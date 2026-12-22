@@ -17,8 +17,9 @@ import kotlinx.coroutines.CoroutineDispatcher
  * it ([sentViews]).
  *
  * The sample data are the publisher spec's examples, the fixtures every VeraHub SDK is tested
- * against. Codes start with `PREVIEW-` and work in no shop. Use it in debug builds, Compose
- * previews, and tests only (`debugImplementation`); a release build should not contain it.
+ * against, with placeholder images as data URLs. Codes start with `PREVIEW-` and work in no shop.
+ * Use it in debug builds, Compose previews, and tests only (`debugImplementation`); a release build
+ * should not contain it.
  *
  * ```kotlin
  * @Preview

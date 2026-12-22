@@ -106,7 +106,7 @@ class SessionTest : ApiTest() {
     val token = TokenCallback("old", "new")
     val client = makeClient(api, userId = "user-a", token = token)
 
-    assertEquals(1, client.couponCodes().loadNext().size)
+    assertEquals(2, client.couponCodes().loadNext().size)
     assertEquals(2, token.calls)
     assertEquals(listOf("old", "new"), api.received("GET", "/v1/me/coupon-codes").map { it.token })
     client.signOut()
@@ -175,7 +175,7 @@ class SessionTest : ApiTest() {
     settle()
     assertEquals(1, calls)
 
-    assertEquals(1, client.couponCodes().loadNext().size)
+    assertEquals(2, client.couponCodes().loadNext().size)
     assertEquals(2, calls)
     client.signOut()
   }
@@ -210,7 +210,7 @@ class SessionTest : ApiTest() {
     val client = makeClient(api, userId = "user-a", token = token)
 
     assertEquals(Kind.MISCONFIGURED, veraHubException { client.couponCodes().loadNext() }.kind)
-    assertEquals(1, client.couponCodes().loadNext().size)
+    assertEquals(2, client.couponCodes().loadNext().size)
     assertEquals(2, token.calls)
     client.signOut()
   }
@@ -451,7 +451,13 @@ class SessionTest : ApiTest() {
     pass(6.0)
     assertTrue(log.lines.isNotEmpty())
     for (line in log.lines) {
-      assertTrue("secret-token" !in line && "ALPEN-7K4Q-92XD" !in line && "CODE-OF" !in line, line)
+      assertTrue(
+        "secret-token" !in line &&
+          "ALPEN-7K4Q-92XD" !in line &&
+          "KAFFEE-3M8T-51RW" !in line &&
+          "CODE-OF" !in line,
+        line,
+      )
     }
     client.signOut()
   }

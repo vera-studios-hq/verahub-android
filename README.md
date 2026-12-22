@@ -67,13 +67,15 @@ fun OfferListPreview() {
 The `DisposableEffect` stands in for your own visibility detection here: report an offer visible
 when at least half of it is on screen, and hidden when less than half is.
 
-Reveals answer as on a deployment. The sample user holds a code of the first coupon of the sample
-offer, and a new code for it comes later (its `nextRevealAt`): revealing it answers
-`RevealResult.Revealed` with the held code and `created = false`. The second coupon gives a new
+Reveals answer as on a deployment. The sample user holds a code of the first offer's first coupon,
+and a new code for it comes later (its `nextRevealAt`): revealing it answers
+`RevealResult.Revealed` with the held code and `created = false`. Its second coupon gives a new
 code, `created = true`, which is the user's for good: revealing it again answers that code with
-`created = false`. A report of a code answers as on a deployment too: once, and then
-`CodeReportResult.AlreadyReported` for 24 hours, with the code's `codeReport` showing it; a
-comment VeraHub would refuse throws `UNEXPECTED`. To see your other states, pass options:
+`created = false`. The second offer's coupon gives a new code that has a `nextRevealAt` itself, and
+the third's answers a code the user holds that has expired. A report of a code answers as on a
+deployment too: once, and then `CodeReportResult.AlreadyReported` for 24 hours, with the code's
+`codeReport` showing it; a comment VeraHub would refuse throws `UNEXPECTED`. To see your other
+states, pass options:
 
 ```kotlin
 val kinds = setOf(BenefitKind.COUPON)
@@ -97,8 +99,10 @@ revealed afterwards is current; a report of one answers `CodeReportResult.NotAll
 `CodeReportResult.Expired`. A button you disable or hide for these never sends that report, so
 `CodeReportBehaviour.RefusedAtReport(Refusal.NotAllowed)` and `RefusedAtReport(Refusal.Expired)`
 keep the codes reportable and answer a report with that result instead, as when VeraHub refuses a
-code after your screen loaded it; after `Refusal.Expired`, the reported code shows as expired
-(`CodeReportBehaviour` and `Refusal` are nested in `VeraHubPreviewServer`).
+code after your screen loaded it; after `Refusal.Expired`, the reported code shows as expired. The
+sample's own expired code stays expired under every option: it cannot be reported, and a report of
+it answers `CodeReportResult.Expired` (`CodeReportBehaviour` and `Refusal` are nested in
+`VeraHubPreviewServer`).
 
 ## Create the client for a signed-in user
 

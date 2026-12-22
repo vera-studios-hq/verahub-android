@@ -193,7 +193,9 @@ class CodeReportTest : ApiTest() {
     api.on("POST", "/v1/me/coupon-codes", Answer(201, fixture("responses/revealCoupon.201")))
     val client = makeClient(api)
     val allowed = CodeReportState(isAllowed = true, nextReportAt = null)
-    assertEquals(listOf(allowed), client.couponCodes().loadNext().map { it.codeReport })
+    // The second is expired, so it cannot be reported.
+    val expired = CodeReportState(isAllowed = false, nextReportAt = null)
+    assertEquals(listOf(allowed, expired), client.couponCodes().loadNext().map { it.codeReport })
     assertEquals(listOf(allowed), client.offerDetail("o-1").couponCodes.map { it.codeReport })
     assertEquals(allowed, client.reveal("c-1").couponCode?.codeReport)
     client.signOut()

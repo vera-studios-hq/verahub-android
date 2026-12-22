@@ -13,6 +13,7 @@ import io.verahub.sdk.internal.SdkClock
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -79,17 +80,76 @@ class PreviewTest {
   fun showsTheSampleOffersAndCategoriesWithoutABackend() = previewTest { preview, _ ->
     val client = preview.client
     val offers = client.offers().loadNext()
-    assertEquals(listOf("Alpenwerk"), offers.map { it.brand.name })
-    assertTrue(client.offers(category = "pets").loadNext().isEmpty())
-    assertEquals(1, client.offers(category = "fashion").loadNext().size)
-    assertEquals("fashion", client.categories().first().key)
+    assertEquals(
+      listOf("Alpenwerk", "Kaffeestube Nord", "Grünhof", "Fadenlauf"),
+      offers.map { it.brand.name },
+    )
+    val categories = client.categories()
+    assertEquals("fashion", categories.first().key)
+    for (category in categories) {
+      val filtered = client.offers(category = category.key).loadNext()
+      val expected = offers.filter { offer -> offer.categories.any { it.key == category.key } }
+      assertEquals(expected.map { it.id }, filtered.map { it.id })
+      assertEquals(category.offerCount, filtered.size)
+    }
     assertEquals(2, client.offerDetail(offers[0]).offer.coupons.size)
+  }
+
+  @Test
+  fun everySampleOfferOpensAndEverySampleCouponReveals() = previewTest { preview, _ ->
+    val client = preview.client
+    for (offer in client.offers().loadNext()) {
+      assertEquals(offer, client.offerDetail(offer).offer)
+      for (coupon in offer.coupons) {
+        val couponCode = assertIs<RevealResult.Revealed>(client.reveal(coupon)).couponCode
+        assertEquals(coupon.id, couponCode.coupon.id)
+        assertEquals(offer.id, couponCode.offer.id)
+        assertTrue(couponCode in client.offerDetail(offer).couponCodes)
+      }
+    }
+  }
+
+  @Test
+  fun theSampleOffersArePaged() = previewTest { preview, _ ->
+    val list = preview.client.offers(pageSize = 3)
+    assertEquals(3, list.loadNext().size)
+    assertFalse(list.isComplete)
+    assertEquals(1, list.loadNext().size)
+    assertTrue(list.isComplete)
+  }
+
+  @Test
+  fun aNewCodeCanHaveAWaitingPeriod() = previewTest { preview, clock ->
+    val client = preview.client
+    val offer = client.offers().loadNext()[1]
+    assertNull(offer.coupons[0].nextRevealAt)
+
+    val first = assertIs<RevealResult.Revealed>(client.reveal(offer.coupons[0]))
+    assertTrue(first.created)
+    val nextRevealAt = assertNotNull(first.couponCode.coupon.nextRevealAt)
+    assertTrue(nextRevealAt > clock.now())
+    assertEquals(nextRevealAt, client.offerDetail(offer).offer.coupons[0].nextRevealAt)
+    assertEquals(
+      RevealResult.Revealed(first.couponCode, created = false),
+      client.reveal(offer.coupons[0]),
+    )
+  }
+
+  @Test
+  fun theSampleHasAnExpiredCodeWhichItsCouponStillAnswers() = previewTest { preview, _ ->
+    val client = preview.client
+    val expired = client.couponCodes().loadNext()[1]
+    assertTrue(expired.isExpired)
+    assertTrue(assertNotNull(expired.expiresAt) < Instant.now())
+    assertEquals(false, expired.codeReport?.isAllowed)
+    assertEquals(RevealResult.Revealed(expired, created = false), client.reveal(expired.coupon.id))
+    assertEquals(CodeReportResult.Expired, client.reportCouponCode(expired))
   }
 
   @Test
   fun codesAreVisiblyFake() = previewTest { preview, _ ->
     val couponCodes = preview.client.couponCodes().loadNext()
-    assertEquals(1, couponCodes.size)
+    assertEquals(2, couponCodes.size)
     assertTrue(couponCodes.all { it.code.startsWith("PREVIEW-") })
   }
 
@@ -289,7 +349,9 @@ class PreviewTest {
   fun codesCanBeShownExpired() =
     previewTest(report = VeraHubPreviewServer.CodeReportBehaviour.Expired) { preview, clock ->
       val client = preview.client
-      val held = client.couponCodes().loadNext().first()
+      val (held, expiredBefore) = client.couponCodes().loadNext()
+      // The sample's expired code keeps its own date.
+      assertEquals(Instant.parse("2026-11-15T22:59:59.000Z"), expiredBefore.expiresAt)
       assertTrue(held.isExpired)
       assertTrue(assertNotNull(held.expiresAt) <= clock.now())
       assertEquals(false, held.codeReport?.isAllowed)
@@ -318,7 +380,7 @@ class PreviewTest {
     assertEquals(nextRevealAt, held.coupon.nextRevealAt)
 
     assertEquals(RevealResult.Revealed(held, created = false), client.reveal(offer.coupons[0]))
-    assertEquals(1, client.couponCodes().loadNext().size)
+    assertEquals(2, client.couponCodes().loadNext().size)
   }
 
   @Test
@@ -331,13 +393,16 @@ class PreviewTest {
     val first = couponCodes.loadNext()
     assertEquals(false, couponCodes.isComplete)
     val second = couponCodes.loadNext()
+    assertEquals(false, couponCodes.isComplete)
+    val third = couponCodes.loadNext()
 
     assertEquals(1, first.size)
     assertEquals(1, second.size)
+    assertEquals(1, third.size)
     assertTrue(couponCodes.isComplete)
     assertEquals(offer.coupons[1].id, first[0].coupon.id)
     assertEquals(offer.coupons[0].id, second[0].coupon.id)
-    assertEquals(2, client.couponCodes().loadNext().size)
+    assertEquals(3, client.couponCodes().loadNext().size)
   }
 
   @Test
@@ -410,7 +475,7 @@ class PreviewTest {
       assertEquals(429, error.status)
       assertEquals("rate-limited", error.problemCode)
       assertEquals(42.seconds, error.retryAfter)
-      assertEquals(1, preview.client.couponCodes().loadNext().size)
+      assertEquals(2, preview.client.couponCodes().loadNext().size)
     }
 
   @Test

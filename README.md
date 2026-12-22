@@ -67,11 +67,12 @@ fun OfferListPreview() {
 The `DisposableEffect` stands in for your own visibility detection here: report an offer visible
 when at least half of it is on screen, and hidden when less than half is.
 
-Reveals answer as on a deployment. The sample user holds a code of the first coupon of the sample
-offer, and a new code for it comes later (its `nextRevealAt`): revealing it answers
-`RevealResult.Revealed` with the held code and `created = false`. The second coupon gives a new
+Reveals answer as on a deployment. The sample user holds a code of the first offer's first
+coupon, and a new code for it comes later (its `nextRevealAt`): revealing it answers
+`RevealResult.Revealed` with the held code and `created = false`. Its second coupon gives a new
 code, `created = true`, which is the user's for good: revealing it again answers that code with
-`created = false`. A report of a code answers as on a deployment too: once, and then
+`created = false`. The second offer's coupon gives a new code that has a `nextRevealAt` itself, and
+the third's answers a code the user holds that has expired. A report of a code answers as on a deployment too: once, and then
 `CodeReportResult.AlreadyReported` for 24 hours, with the code's `codeReport` showing it; a
 comment VeraHub would refuse throws `UNEXPECTED`. To see your other states, pass options:
 

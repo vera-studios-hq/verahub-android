@@ -35,12 +35,12 @@ class UnreadableAnswerTest : ApiTest() {
   private val cases =
     listOf(
       reveal(
-        revealed.replace("\"ALPEN-7K4Q-92XD\",", "\"$MARKER\"x,"),
+        revealed.replace("\"KAFFEE-3M8T-51RW\",", "\"$MARKER\"x,"),
         "a syntax error right after a code",
         "it is not JSON",
       ),
       reveal(
-        revealed.replace("\"ALPEN-7K4Q-92XD\",", "$MARKER,"),
+        revealed.replace("\"KAFFEE-3M8T-51RW\",", "$MARKER,"),
         "a code that is not a JSON string",
         "code is not a string",
       ),
@@ -93,7 +93,7 @@ class UnreadableAnswerTest : ApiTest() {
       reveal(
         revealed
           .replace("\"width\": 512", "\"width\": 123456789012345678901234567890")
-          .replace("\"ALPEN-7K4Q-92XD\"", "\"$MARKER\""),
+          .replace("\"KAFFEE-3M8T-51RW\"", "\"$MARKER\""),
         "a number too large beside a code",
         "width is not an integer",
       ),
@@ -135,7 +135,7 @@ class UnreadableAnswerTest : ApiTest() {
 
     val codes = client.couponCodes().loadNext()
 
-    assertEquals(emptyList(), codes)
+    assertEquals(1, codes.size)
     assertEquals(
       listOf(
         "Skipped an item of the coupon codes this SDK version cannot read: revealedAt is not an RFC 3339 date-time",

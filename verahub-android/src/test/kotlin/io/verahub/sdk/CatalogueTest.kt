@@ -22,7 +22,10 @@ class CatalogueTest : ApiTest() {
     val offers = client.offers().loadNext()
 
     val offer = offers.first()
-    assertEquals(1, offers.size)
+    assertEquals(4, offers.size)
+    // An offer without a subline, of a brand without a wide logo.
+    assertNull(offers[1].subline)
+    assertNull(offers[1].brand.logoWide)
     assertEquals("019a8f2e-3a02-7f18-a4b6-1d9c8e5f2a70", offer.id)
     assertEquals("Alpenwerk", offer.brand.name)
     assertEquals(
@@ -144,7 +147,7 @@ class CatalogueTest : ApiTest() {
     api.on("GET", "/v1/me/categories", Answer.ok("responses/listCategories.200"))
     val client = makeClient(api)
     val categories = client.categories()
-    assertEquals(CategorySummary("fashion", "Mode & Accessoires", 12), categories.first())
+    assertEquals(CategorySummary("fashion", "Mode & Accessoires", 2), categories.first())
     assertEquals(
       fixtureObject("responses/listCategories.200")["items"]!!.jsonArray.size,
       categories.size,
@@ -157,7 +160,7 @@ class CatalogueTest : ApiTest() {
     val api = FakeApi()
     api.on("GET", "/v1/me/coupon-codes", Answer.okJson(lastPage("responses/listCouponCodes.200")))
     val client = makeClient(api)
-    val couponCode = client.couponCodes().loadNext().single()
+    val couponCode = client.couponCodes().loadNext().first()
     assertEquals("019a8f2e-7c41-7d30-9b5e-3f0c2a6d8e14", couponCode.id)
     assertEquals("ALPEN-7K4Q-92XD", couponCode.code)
     assertEquals(date("2026-11-23T09:30:00.000Z"), couponCode.revealedAt)
@@ -418,7 +421,7 @@ class CatalogueTest : ApiTest() {
     val client = makeClient(api)
     val couponCodes = client.couponCodes()
     veraHubException { couponCodes.loadNext() }
-    assertEquals(1, couponCodes.loadNext().size)
+    assertEquals(2, couponCodes.loadNext().size)
     client.signOut()
   }
 }
@@ -431,7 +434,7 @@ class RevealTest : ApiTest() {
     val client = makeClient(api)
     val result = client.reveal("c-1") as RevealResult.Revealed
     assertTrue(result.created)
-    assertEquals("ALPEN-7K4Q-92XD", result.couponCode.code)
+    assertEquals("KAFFEE-3M8T-51RW", result.couponCode.code)
     assertEquals(date("2027-03-31T21:59:59.000Z"), result.couponCode.expiresAt)
     assertTrue(result.couponCode.clickOut.url.startsWith("https://go.verahub.de/"))
     assertEquals(date("2026-12-23T09:30:00.000Z"), result.couponCode.coupon.nextRevealAt)
@@ -450,7 +453,7 @@ class RevealTest : ApiTest() {
     val client = makeClient(api)
     val result = client.reveal("c-1")
     assertEquals(false, (result as RevealResult.Revealed).created)
-    assertEquals("ALPEN-7K4Q-92XD", result.couponCode?.code)
+    assertEquals("KAFFEE-3M8T-51RW", result.couponCode?.code)
     client.signOut()
   }
 
@@ -460,7 +463,7 @@ class RevealTest : ApiTest() {
     api.on("GET", "/v1/me/offers", Answer.okJson(lastPage("responses/listOffers.200")))
     api.on("POST", "/v1/me/coupon-codes", Answer(201, fixture("responses/revealCoupon.201")))
     val client = makeClient(api)
-    val coupon = client.offers().loadNext().first().coupons[0]
+    val coupon = client.offers().loadNext()[1].coupons[0]
     client.reveal(coupon)
     // As the spec's example request: the coupon and the feed load it was listed in.
     assertEquals(
@@ -731,7 +734,7 @@ class ExpiredListTest : ApiTest() {
     }
     val client = makeClient(api)
     val couponCodes = client.couponCodes()
-    assertEquals(1, couponCodes.loadNext().size)
+    assertEquals(2, couponCodes.loadNext().size)
 
     assertEquals(
       VeraHubException.Kind.LIST_EXPIRED,

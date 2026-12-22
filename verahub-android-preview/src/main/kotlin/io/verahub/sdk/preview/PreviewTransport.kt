@@ -46,13 +46,14 @@ internal class PreviewTransport(
 
   /**
    * When a sample coupon ends and a sample code expires: a year after the preview started, so the
-   * sample never shows an ended coupon or an expired code that says it is not expired.
+   * sample never shows an ended coupon or an expired code that says it is not expired. The sample's
+   * expired code stays as it is.
    */
   private val later = format.format(now.plusSeconds(365L * 24 * 3600))
 
   /** The user's coupon codes, newest first, as the coupon-code list carries them. */
   private val couponCodes: MutableList<JsonObject> =
-    fixture("responses/getOffer.200")["couponCodes"]!!
+    fixture("responses/listCouponCodes.200")["items"]!!
       .jsonArray
       .map { code ->
         val held = code.jsonObject
@@ -60,7 +61,8 @@ internal class PreviewTransport(
           withPreviewCode(
             held.with(
               "coupon" to shifted(held["coupon"]!!.jsonObject),
-              "expiresAt" to held["expiresAt"]?.let { JsonPrimitive(later) },
+              "expiresAt" to
+                held["expiresAt"]?.let { if (held.isExpired) it else JsonPrimitive(later) },
             ),
           ),
           now,
@@ -123,7 +125,7 @@ internal class PreviewTransport(
     return when (route) {
       "GET offers" -> {
         val list = fixture("responses/listOffers.200")
-        var items = list["items"]!!.jsonArray.map { withShiftedCoupons(it.jsonObject) }
+        var items = sampleOffers().map { offerNow(it) }
         val category = query.firstOrNull { it.first == "category" }?.second
         if (category != null) {
           items = items.filter { offer ->
@@ -145,9 +147,11 @@ internal class PreviewTransport(
           )
       }
       "GET offers/*" -> {
-        val detail = withShiftedCoupons(fixture("responses/getOffer.200"))
-        if (detail["id"]?.jsonPrimitive?.content != id) return problem("offer-not-found")
-        200 to detail.with("couponCodes" to JsonArray(couponCodes.filter { it.offerId == id }))
+        val offer =
+          sampleOffers().firstOrNull { it["id"]?.jsonPrimitive?.content == id }
+            ?: return problem("offer-not-found")
+        200 to
+          offerNow(offer).with("couponCodes" to JsonArray(couponCodes.filter { it.offerId == id }))
       }
       "GET categories" -> 200 to fixture("responses/listCategories.200")
       "GET coupon-codes" -> {
@@ -228,13 +232,14 @@ internal class PreviewTransport(
   }
 
   private fun revealCoupon(couponId: String): Pair<Int, JsonObject?> {
-    val offer = withShiftedCoupons(fixture("responses/getOffer.200"))
-    val coupon =
-      offer["coupons"]!!
-        .jsonArray
-        .map { it.jsonObject }
-        .firstOrNull { it["id"]?.jsonPrimitive?.content == couponId }
-        ?: return problem("coupon-not-found")
+    val (offer, coupon) =
+      sampleOffers().firstNotNullOfOrNull { offer ->
+        offer["coupons"]!!
+          .jsonArray
+          .map { it.jsonObject }
+          .firstOrNull { it["id"]?.jsonPrimitive?.content == couponId }
+          ?.let { offer to it }
+      } ?: return problem("coupon-not-found")
     // The reveal limit counts before anything else, as on a deployment.
     if (reveal is VeraHubPreviewServer.RevealBehaviour.RateLimited) return problem("rate-limited")
     // As the API answers: a code the user holds blocks a new one, held for good or the latest while
@@ -257,8 +262,10 @@ internal class PreviewTransport(
       is VeraHubPreviewServer.RevealBehaviour.RateLimited,
       VeraHubPreviewServer.RevealBehaviour.Succeed -> {}
     }
-    // The sample's coupon the user does not hold has no waiting period: its new code is theirs for
-    // good.
+    // A new code is the user's for good, except of the coupon the sample's reveal is of: that one
+    // gives another code after a waiting period.
+    val sample = fixture("responses/revealCoupon.201")["coupon"]!!.jsonObject
+    val waits = sample["nextRevealAt"]?.takeIf { sample["id"] == coupon["id"] }
     val code =
       withPreviewCode(
         JsonObject(
@@ -269,7 +276,7 @@ internal class PreviewTransport(
             "expiresAt" to JsonPrimitive(later),
             "expired" to JsonPrimitive(false),
             "clickOut" to coupon["clickOut"]!!,
-            "coupon" to coupon.with("clickOut" to null, "nextRevealAt" to null),
+            "coupon" to shifted(coupon.with("clickOut" to null, "nextRevealAt" to waits)),
             "offer" to
               JsonObject(
                 mapOf(
@@ -300,7 +307,7 @@ internal class PreviewTransport(
     val index = couponCodes.indexOfFirst { it["id"]?.jsonPrimitive?.content == id }
     if (index < 0) return problem("coupon-code-not-found")
     val couponCode = couponCodes[index]
-    if (couponCode["expired"]?.jsonPrimitive?.booleanOrNull == true) {
+    if (couponCode.isExpired) {
       return problem("coupon-code-expired")
     }
     val refusal = (report as? VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport)?.refusal
@@ -374,7 +381,8 @@ internal class PreviewTransport(
       is VeraHubPreviewServer.CodeReportBehaviour.RefusedAtReport -> couponCode
       VeraHubPreviewServer.CodeReportBehaviour.NotAllowed ->
         couponCode.with("codeReport" to notAllowed)
-      VeraHubPreviewServer.CodeReportBehaviour.Expired -> expired(couponCode, at)
+      VeraHubPreviewServer.CodeReportBehaviour.Expired ->
+        if (couponCode.isExpired) couponCode else expired(couponCode, at)
     }
 
   /** [couponCode] expired at [at], as a deployment shows an expired code: it cannot be reported. */
@@ -385,9 +393,22 @@ internal class PreviewTransport(
       "codeReport" to notAllowed,
     )
 
-  /** [offer] with each coupon's waiting period ending at [nextRevealAt]. */
-  private fun withShiftedCoupons(offer: JsonObject): JsonObject =
-    offer.with("coupons" to JsonArray(offer["coupons"]!!.jsonArray.map { shifted(it.jsonObject) }))
+  /**
+   * [offer] as it stands for the user: a coupon they hold a code of waits until its `nextRevealAt`,
+   * one they hold none of answers at once.
+   */
+  private fun offerNow(offer: JsonObject): JsonObject =
+    offer.with(
+      "coupons" to
+        JsonArray(
+          offer["coupons"]!!.jsonArray.map { entry ->
+            val coupon = entry.jsonObject
+            val held =
+              couponCodes.map { it["coupon"]!!.jsonObject }.firstOrNull { it["id"] == coupon["id"] }
+            shifted(coupon.with("nextRevealAt" to held?.get("nextRevealAt")))
+          },
+        ),
+    )
 
   /** [coupon] with its waiting period, if it has one, ending at [nextRevealAt]. */
   private fun shifted(coupon: JsonObject): JsonObject =
@@ -404,6 +425,13 @@ internal class PreviewTransport(
     /** A coupon code's offer id. */
     val JsonObject.offerId: String?
       get() = this["offer"]!!.jsonObject["id"]?.jsonPrimitive?.content
+
+    val JsonObject.isExpired: Boolean
+      get() = this["expired"]?.jsonPrimitive?.booleanOrNull == true
+
+    /** The offers of the sample's list, which every other route of the preview answers from too. */
+    fun sampleOffers(): List<JsonObject> =
+      fixture("responses/listOffers.200")["items"]!!.jsonArray.map { it.jsonObject }
 
     fun fixture(name: String): JsonObject =
       Json.parseToJsonElement(fixtures.getValue(name)).jsonObject

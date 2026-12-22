@@ -87,7 +87,8 @@ public constructor(
     /**
      * The user's codes cannot be reported, for a reason this SDK version does not know: their
      * [io.verahub.sdk.CouponCode.codeReport] is not allowed and has no `nextReportAt`, also for a
-     * code a reveal gives. A report anyway answers [io.verahub.sdk.CodeReportResult.NotAllowed].
+     * code a reveal gives. A report of one that has not expired answers
+     * [io.verahub.sdk.CodeReportResult.NotAllowed] anyway.
      */
     public object NotAllowed : CodeReportBehaviour()
 
@@ -100,10 +101,10 @@ public constructor(
     public object Expired : CodeReportBehaviour()
 
     /**
-     * The codes say they can be reported, but a report is refused with this [refusal], as when a
-     * code expires, or VeraHub stops allowing its report, after your screen loaded it. An app that
-     * disables or hides its report button for [NotAllowed] and [Expired] never sends a report
-     * there; this behaviour shows how it handles the result.
+     * The codes that have not expired say they can be reported, but a report is refused with this
+     * [refusal], as when a code expires, or VeraHub stops allowing its report, after your screen
+     * loaded it. An app that disables or hides its report button for [NotAllowed] and [Expired]
+     * never sends a report there; this behaviour shows how it handles the result.
      *
      * [Refusal.Expired] expires only the code reported: it then shows as expired, the others stay
      * current until they are reported. [Refusal.NotAllowed] stores nothing and leaves the code as

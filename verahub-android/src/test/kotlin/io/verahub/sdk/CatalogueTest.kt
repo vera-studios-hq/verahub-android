@@ -9,6 +9,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -45,6 +46,7 @@ class CatalogueTest : ApiTest() {
     )
     assertNull(offer.coupons[1].conditions)
     assertNull(offer.coupons[1].nextRevealAt)
+    assertEquals(listOf(false, true), offer.coupons.map { it.revealsNewCode })
     assertEquals("AQEBmo8wHkR8CbKoXW8-nBonaSLSpIw-H6BbfSnkwGqR89K45Fc", offer.feedId)
     client.signOut()
   }
@@ -678,6 +680,44 @@ class LenientListTest : ApiTest() {
     )
     assertTrue(log.lines.any { "Skipped an item of the offers" in it })
     client.signOut()
+  }
+
+  @Test
+  fun aMissingRevealsNewCodeComesFromWhetherTheUserWaits() = runClientTest {
+    val list = fixtureObject("responses/listOffers.200")
+    val offer = list["items"]!!.jsonArray[0].jsonObject
+    val coupon = offer["coupons"]!!.jsonArray[0].jsonObject
+    val waits = JsonPrimitive("2027-01-01T00:00:00.000Z")
+    for ((stated, nextRevealAt, expected) in
+      listOf(
+        Triple(null, waits, listOf(false)),
+        Triple(null, null, listOf(true)),
+        Triple(JsonNull, null, listOf(true)),
+        Triple(JsonPrimitive(false), null, listOf(false)),
+        Triple(JsonPrimitive("yes"), null, listOf()),
+      )) {
+      val sent = coupon.with("revealsNewCode" to stated, "nextRevealAt" to nextRevealAt)
+      val api = FakeApi()
+      api.on(
+        "GET",
+        "/v1/me/offers",
+        Answer.okJson(
+          list
+            .with(
+              "items" to JsonArray(listOf(offer.with("coupons" to JsonArray(listOf(sent))))),
+              "nextCursor" to null,
+            )
+            .toString(),
+        ),
+      )
+      val client = makeClient(api)
+      assertEquals(
+        expected,
+        client.offers().loadNext().single().coupons.map { it.revealsNewCode },
+        "revealsNewCode $stated, nextRevealAt $nextRevealAt",
+      )
+      client.signOut()
+    }
   }
 
   @Test

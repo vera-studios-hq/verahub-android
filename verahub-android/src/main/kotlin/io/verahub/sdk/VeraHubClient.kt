@@ -263,14 +263,14 @@ private constructor(
    * cannot get one now. The click-out of the code names the feed load of the coupon's offer.
    *
    * Reveal only when the user asks for a code. To show a code they have, read it: from the offer
-   * detail's [OfferDetail.couponCodes], [couponCodes], or [couponCode]. A reveal after the waiting
-   * period ([Coupon.nextRevealAt]) hands out a new code.
+   * detail's [OfferDetail.couponCodes], [couponCodes], or [couponCode]. A reveal of a coupon whose
+   * [Coupon.revealsNewCode] is `true` hands out a new code.
    */
   public suspend fun reveal(coupon: Coupon): RevealResult = reveal(coupon.id, coupon.feed?.id)
 
   /**
-   * Reveals a coupon by its id, such as a coupon code's [CouponCodeCoupon.id] after its waiting
-   * period, as [reveal] does for a coupon of an offer.
+   * Reveals a coupon by its id, such as a coupon code's [CouponCodeCoupon.id] when its
+   * [CouponCodeCoupon.revealsNewCode] is `true`, as [reveal] does for a coupon of an offer.
    */
   public suspend fun reveal(couponId: String): RevealResult = reveal(couponId, null)
 

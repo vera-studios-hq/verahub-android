@@ -153,9 +153,24 @@ internal object Wire {
     }
 
   fun reportCouponCode(comment: String?): String = buildJsonObject {
-    if (comment != null) put("comment", comment)
+    if (comment != null) put("comment", acceptedComment(comment))
   }
     .toString()
+
+  /**
+   * A report's comment as VeraHub takes it: line feeds as its only control characters, and at most
+   * 500 code points, so none is cut in two.
+   */
+  private fun acceptedComment(comment: String): String {
+    val text =
+      comment
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .map { if (it != '\n' && it.isISOControl()) ' ' else it }
+        .joinToString("")
+    if (text.codePointCount(0, text.length) <= 500) return text
+    return text.substring(0, text.offsetByCodePoints(0, 500))
+  }
 
   /** The detail is the offer itself with the user's coupon codes from it. */
   fun offerDetail(json: JsonObject, feed: FeedLoad?, log: Log): OfferDetail =

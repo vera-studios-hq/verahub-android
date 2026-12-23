@@ -229,8 +229,9 @@ val one = client.couponCode(storedId)
 A reveal of a coupon the user holds a code of returns that code, `created = false`: a code they keep
 for good, or their latest while they wait for a new one (`couponCode.coupon.nextRevealAt`). So a
 repeated tap or a retry never gives a second code. Once the waiting period is over, though, a reveal
-gives a new code: that is why a screen that only shows a code reads it instead. `reveal(couponId)`
-reveals by id, such as a coupon code's `coupon.id` when its `revealsNewCode` is `true`.
+gives a new code if the coupon has one: that is why a screen that only shows a code reads it
+instead. `reveal(couponId)` reveals by id, such as a coupon code's `coupon.id` when its
+`revealsNewCode` is `true`.
 
 Every coupon and coupon code carries a click-out. Open its `url` unaltered in the system browser
 or a Custom Tab, never in a `WebView`. Do not store it: use the one that comes with the offer or

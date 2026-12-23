@@ -9,8 +9,8 @@ same features.
 ## 0.4.0
 
 Your app can tell whether a user gets another code of a coupon, and the preview shows more of the
-states your screens need. Code written for 0.3 compiles
-unchanged.
+states your screens need. Code written for 0.3 compiles unchanged; only a test on the
+preview's sample data may need adjusting, as its entry says.
 
 - A `Coupon`, and the `coupon` of a `CouponCode`, carry `revealsNewCode`: whether a reveal gives the
   user a new code now. A code they keep for good and a code whose waiting period is over looked the

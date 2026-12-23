@@ -420,6 +420,6 @@ private constructor(
 
   public companion object {
     /** This SDK's version, as it names itself to VeraHub. */
-    public const val SDK_VERSION: String = "0.3.1"
+    public const val SDK_VERSION: String = "0.4.0"
   }
 }
